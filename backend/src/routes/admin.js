@@ -372,36 +372,57 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
     return res.status(400).json({ ok: false, error: 'El CSV debe tener las columnas: seccion,partido,votos (lista_nominal es opcional)' });
   }
 
-  let cargadas = 0, errores = 0, seccionesActualizadas = 0;
+  // 🆕 CARGA EN BLOQUES — antes se hacían 2 consultas por cada fila: un
+  // archivo del Estado de México (50 mil filas) tardaba más de una hora y
+  // la página se quedaba "subiendo" sin terminar. Ahora: 1 consulta para
+  // traer todas las secciones del estado, y se guardan de mil en mil
+  // filas. El mismo archivo tarda segundos.
+  const mapaSecciones = new Map(
+    (await query('SELECT id, numero FROM secciones WHERE estado_id=$1', [estado_id])).rows.map((r) => [r.numero, r.id])
+  );
+  const filas = []; const listas = new Map();
+  let errores = 0;
   for (const linea of lineas.slice(1)) {
     const cols = linea.split(',').map((c) => c.trim());
     const numeroSeccion = parseInt(cols[idxSeccion]);
-    const partido = cols[idxPartido]?.toLowerCase();
+    const partido = cols[idxPartido]?.toLowerCase().slice(0, 20);
     const votos = parseInt(cols[idxVotos]);
-    if (isNaN(numeroSeccion) || !partido || isNaN(votos)) { errores++; continue; }
-
-    try {
-      const seccionRes = await query(`SELECT id FROM secciones WHERE estado_id=$1 AND numero=$2`, [estado_id, numeroSeccion]);
-      if (!seccionRes.rows[0]) { errores++; continue; }
-      const seccionId = seccionRes.rows[0].id;
-
-      await query(
-        `INSERT INTO resultados_historicos (seccion_id, tipo_eleccion, anio, partido, votos)
-         VALUES ($1,$2,$3,$4,$5)
-         ON CONFLICT (seccion_id, tipo_eleccion, anio, partido) DO UPDATE SET votos=EXCLUDED.votos`,
-        [seccionId, tipo_eleccion, parseInt(anio), partido, votos]
-      );
-      cargadas++;
-
-      if (idxListaNominal !== -1 && cols[idxListaNominal]) {
-        const ln = parseInt(cols[idxListaNominal]);
-        if (!isNaN(ln)) {
-          await query(`UPDATE secciones SET lista_nominal=$1 WHERE id=$2`, [ln, seccionId]);
-          seccionesActualizadas++;
-        }
-      }
-    } catch (e) { errores++; }
+    const seccionId = mapaSecciones.get(numeroSeccion);
+    if (isNaN(numeroSeccion) || !partido || isNaN(votos) || !seccionId) { errores++; continue; }
+    filas.push([seccionId, partido, votos]);
+    if (idxListaNominal !== -1 && cols[idxListaNominal]) {
+      const ln = parseInt(cols[idxListaNominal]);
+      if (!isNaN(ln)) listas.set(seccionId, ln);
+    }
   }
+
+  // Si el archivo repite sección+partido, se suma (no truena el bloque).
+  const unicas = new Map();
+  for (const [sid, partido, votos] of filas) {
+    const k = `${sid}|${partido}`;
+    unicas.set(k, [sid, partido, (unicas.get(k)?.[2] || 0) + votos]);
+  }
+  const lista = [...unicas.values()];
+  let cargadas = 0;
+  for (let k = 0; k < lista.length; k += 1000) {
+    const bloque = lista.slice(k, k + 1000);
+    await query(
+      `INSERT INTO resultados_historicos (seccion_id, tipo_eleccion, anio, partido, votos)
+       SELECT s, $1::varchar, $2::smallint, p, v FROM unnest($3::int[], $4::text[], $5::int[]) AS t(s, p, v)
+       ON CONFLICT (seccion_id, tipo_eleccion, anio, partido) DO UPDATE SET votos=EXCLUDED.votos`,
+      [tipo_eleccion, parseInt(anio), bloque.map((x) => x[0]), bloque.map((x) => x[1]), bloque.map((x) => x[2])]
+    );
+    cargadas += bloque.length;
+  }
+  const ids = [...listas.keys()];
+  for (let k = 0; k < ids.length; k += 2000) {
+    const b = ids.slice(k, k + 2000);
+    await query(
+      `UPDATE secciones s SET lista_nominal = t.ln FROM unnest($1::int[], $2::int[]) AS t(id, ln) WHERE s.id = t.id`,
+      [b, b.map((id) => listas.get(id))]
+    );
+  }
+  const seccionesActualizadas = ids.length;
 
   res.json({
     ok: true,
