@@ -15,6 +15,38 @@ const router = Router();
 // por estado y el resultado se guarda 30 minutos en memoria.
 const cacheResultados = new Map(); // "tipo|anio|estado" → { hasta, cuerpo }
 
+/**
+ * 🆕 GET /api/resultados/disponibles?estado=15
+ * Qué elecciones (tipo + año) tienen resultados cargados en ese estado.
+ * El mapa lo usa para mostrar los botones correctos (antes los años
+ * estaban fijos para Tlaxcala y por eso no se veía, por ejemplo,
+ * Gobernador 2023 del Estado de México aunque ya estuviera cargado).
+ */
+const cacheDisponibles = new Map(); // estado → { hasta, cuerpo }
+router.get('/disponibles', async (req, res) => {
+  const estado = req.query.estado ? parseInt(req.query.estado, 10) : null;
+  if (req.query.estado && !Number.isInteger(estado)) return res.status(400).json({ ok: false, error: 'Estado inválido' });
+  const llave = String(estado || 'todos');
+  const guardado = cacheDisponibles.get(llave);
+  if (guardado && guardado.hasta > Date.now()) return res.json(guardado.cuerpo);
+  try {
+    const r = await query(
+      `SELECT DISTINCT r.tipo_eleccion AS tipo, r.anio
+       FROM resultados_historicos r JOIN secciones s ON s.id = r.seccion_id
+       WHERE ($1::int IS NULL OR s.estado_id = $1)
+       ORDER BY r.anio DESC, r.tipo_eleccion`,
+      [estado]
+    );
+    const cuerpo = { ok: true, data: r.rows.map((x) => ({ tipo: x.tipo, anio: Number(x.anio) })) };
+    if (cacheDisponibles.size > 100) cacheDisponibles.clear();
+    cacheDisponibles.set(llave, { hasta: Date.now() + 5 * 60 * 1000, cuerpo }); // 5 min
+    res.json(cuerpo);
+  } catch (e) {
+    console.error('Error obteniendo elecciones disponibles:', e);
+    res.status(500).json({ ok: false, error: 'Error al consultar elecciones disponibles' });
+  }
+});
+
 router.get('/:tipoEleccion/:anio', async (req, res) => {
   const { tipoEleccion } = req.params;
   const anio = parseInt(req.params.anio, 10);
@@ -26,7 +58,7 @@ router.get('/:tipoEleccion/:anio', async (req, res) => {
   const llave = `${tipoEleccion}|${anio}|${estado || 'todos'}`;
   const guardado = cacheResultados.get(llave);
   if (guardado && guardado.hasta > Date.now()) {
-    res.set('Cache-Control', 'public, max-age=1800');
+    res.set('Cache-Control', 'public, max-age=300');
     return res.json(guardado.cuerpo);
   }
 
@@ -57,8 +89,8 @@ router.get('/:tipoEleccion/:anio', async (req, res) => {
 
     const cuerpo = { ok: true, data: porSeccion, tipoEleccion, anio };
     if (cacheResultados.size > 200) cacheResultados.clear();
-    cacheResultados.set(llave, { hasta: Date.now() + 30 * 60 * 1000, cuerpo });
-    res.set('Cache-Control', 'public, max-age=1800'); // 30 min, estos datos no cambian seguido
+    cacheResultados.set(llave, { hasta: Date.now() + 5 * 60 * 1000, cuerpo });
+    res.set('Cache-Control', 'public, max-age=300'); // 5 min: lo recién cargado se ve pronto
     res.json(cuerpo);
   } catch (e) {
     console.error('Error obteniendo resultados:', e);

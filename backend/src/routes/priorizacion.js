@@ -360,6 +360,8 @@ router.get('/seccion/:numero', async (req, res) => {
     // hay UN municipio en juego y "distrito" no organiza nada real).
     const campanaRes = await query('SELECT partido, tipo_eleccion, territorio_tipo, fecha_eleccion FROM campanas WHERE id=$1', [campanaId]);
     const campana = campanaRes.rows[0];
+    // 🆕 El mapa puede pedir otra elección (ej. Gobernador 2023) con ?tipo=; si no, la de la campaña.
+    const tipoVer = /^[a-z_]{2,30}$/.test(String(req.query.tipo || '')) ? String(req.query.tipo) : campana.tipo_eleccion;
 
     // 🆕 Se agregó m.clave_ine y s.municipio_id — se necesitan para
     // buscar quién es responsable de ESTE municipio y, en campañas de
@@ -464,14 +466,14 @@ router.get('/seccion/:numero', async (req, res) => {
     // Resultados históricos reales (el año pedido, o el más reciente si no se especificó)
     let anio = anioSolicitado;
     if (!anio) {
-      const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+      const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${req.usuario.estado_id}`, [tipoVer]);
       anio = anioRes.rows[0]?.anio;
     }
     let votos = {}, totalVotos = 0, ganador = null, casillasSeccion = 0;
     if (anio) {
       const historico = await query(
         `SELECT partido, votos, casillas FROM resultados_historicos WHERE seccion_id=$1 AND tipo_eleccion=$2 AND anio=$3 ORDER BY votos DESC`,
-        [seccion.id, campana.tipo_eleccion, anio]
+        [seccion.id, tipoVer, anio]
       );
       historico.rows.forEach((r) => { votos[r.partido] = r.votos; totalVotos += r.votos; });
       ganador = historico.rows[0]?.partido || null;
@@ -584,6 +586,8 @@ router.get('/municipio/:claveIne', async (req, res) => {
   try {
     const campanaRes = await query('SELECT partido, tipo_eleccion FROM campanas WHERE id=$1', [campanaId]);
     const campana = campanaRes.rows[0];
+    // 🆕 El mapa puede pedir otra elección (ej. Gobernador 2023) con ?tipo=; si no, la de la campaña.
+    const tipoVer = /^[a-z_]{2,30}$/.test(String(req.query.tipo || '')) ? String(req.query.tipo) : campana.tipo_eleccion;
 
     const municipioRes = await query(`SELECT nombre FROM municipios WHERE estado_id=${req.usuario.estado_id} AND clave_ine=$1`, [claveIne]);
     if (!municipioRes.rows[0]) return res.status(404).json({ ok: false, error: 'Municipio no encontrado' });
@@ -604,7 +608,7 @@ router.get('/municipio/:claveIne', async (req, res) => {
     const anioSolicitado = req.query.anio ? parseInt(req.query.anio) : null;
     let anio = anioSolicitado;
     if (!anio) {
-      const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+      const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${req.usuario.estado_id}`, [tipoVer]);
       anio = anioRes.rows[0]?.anio;
     }
 
@@ -615,7 +619,7 @@ router.get('/municipio/:claveIne', async (req, res) => {
       const historico = await query(
         `SELECT seccion_id, partido, votos, casillas FROM resultados_historicos
          WHERE tipo_eleccion=$1 AND anio=$2 AND seccion_id = ANY($3)`,
-        [campana.tipo_eleccion, anio, seccionIds]
+        [tipoVer, anio, seccionIds]
       );
 
       const porSeccion = {};
