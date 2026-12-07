@@ -189,9 +189,28 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
   const capasDisponibles = capasDeTerritorioDisponibles(territorioTipo);
   const navigate = useNavigate();
   const idMontajeMapa = useRef(`mapa-${Date.now()}-${Math.random().toString(36).slice(2)}`).current;
-  const aniosDelTipo = ANIOS_DISPONIBLES[tipoEleccion] || [];
-  const [anio, setAnio] = useState(aniosDelTipo[0] || null);
-  useEffect(() => { setAnio((ANIOS_DISPONIBLES[tipoEleccion] || [])[0] || null); }, [tipoEleccion]);
+  // 🆕 Las elecciones con datos ahora se preguntan al servidor para el
+  // estado de la campaña (antes los años estaban fijos para Tlaxcala y
+  // en otros estados, como Edomex, no aparecía nada aunque ya se hubiera
+  // cargado). Primero van las del tipo de la campaña, luego las demás.
+  const [opcionesServidor, setOpcionesServidor] = useState(null);
+  useEffect(() => {
+    api.get('/resultados/disponibles', { params: estadoId ? { estado: estadoId } : {} })
+      .then(r => setOpcionesServidor(Array.isArray(r.data.data) ? r.data.data : null))
+      .catch(() => setOpcionesServidor(null));
+  }, [estadoId]);
+  const opcionesHistorico = useMemo(() => {
+    const lista = opcionesServidor ?? (ANIOS_DISPONIBLES[tipoEleccion] || []).map(a => ({ tipo: tipoEleccion, anio: a }));
+    return [...lista].sort((x, y) => (Number(y.tipo === tipoEleccion) - Number(x.tipo === tipoEleccion)) || (y.anio - x.anio));
+  }, [opcionesServidor, tipoEleccion]);
+  const [tipoVer, setTipoVer] = useState(tipoEleccion);
+  const [anio, setAnio] = useState(null);
+  useEffect(() => {
+    const primera = opcionesHistorico[0];
+    setTipoVer(primera ? primera.tipo : tipoEleccion);
+    setAnio(primera ? primera.anio : null);
+  }, [opcionesHistorico, tipoEleccion]);
+  const ETIQUETA_CORTA = { ayuntamiento: 'Ayunt.', pres_comunidad: 'Pdte. Com.', gobernador: 'Gob.', dip_local: 'Dip. Loc.', dip_federal: 'Dip. Fed.', senador: 'Sen.', presidencial: 'Pres.' };
   const [esMobile, setEsMobile] = useState(window.innerWidth < 1024);
   useEffect(() => {
     const alRedimensionar = () => setEsMobile(window.innerWidth < 1024);
@@ -291,10 +310,10 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
   }, [estadoId]);
   useEffect(() => {
     if (!anio) { setResultados({}); return; }
-    api.get(`/resultados/${tipoEleccion}/${anio}`, { params: estadoId ? { estado: estadoId } : {} })
+    api.get(`/resultados/${tipoVer}/${anio}`, { params: estadoId ? { estado: estadoId } : {} })
       .then(r => setResultados(r.data.data))
       .catch(() => setResultados({}));
-  }, [tipoEleccion, anio, estadoId]);
+  }, [tipoVer, anio, estadoId]);
   const [manzanaActiva, setManzanaActiva] = useState(null);
   const [casas, setCasas] = useState([]);
   const [cargandoManzanas, setCargandoManzanas] = useState(false);
@@ -339,12 +358,12 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     // (faltaba "anio" en la lista de dependencias del efecto). Por
     // eso la ficha se quedaba pegada siempre en el año más reciente,
     // sin importar qué años eligieras arriba en el mapa.
-    const parametroAnio = anio ? `?anio=${anio}` : '';
+    const parametroAnio = anio ? `?anio=${anio}&tipo=${tipoVer}` : '';
     api.get(`/priorizacion/seccion/${seccionActiva}${parametroAnio}`)
       .then(r => setFichaTecnica(r.data.data))
       .catch(() => setFichaTecnica(null))
       .finally(() => setCargandoFicha(false));
-  }, [seccionActiva, anio]);
+  }, [seccionActiva, anio, tipoVer]);
   const [mostrarResumenMunicipio, setMostrarResumenMunicipio] = useState(false);
   const [resumenMunicipio, setResumenMunicipio] = useState(null);
   const [cargandoResumen, setCargandoResumen] = useState(false);
@@ -362,12 +381,12 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     if (!mostrarResumenMunicipio || territorioTipo !== 'municipio' || !territorioId) return;
     setCargandoResumen(true);
     setResumenMunicipio(null);
-    const parametroAnio = anio ? `?anio=${anio}` : '';
+    const parametroAnio = anio ? `?anio=${anio}&tipo=${tipoVer}` : '';
     api.get(`/priorizacion/municipio/${territorioId}${parametroAnio}`)
       .then(r => setResumenMunicipio(r.data.data))
       .catch(() => setResumenMunicipio(null))
       .finally(() => setCargandoResumen(false));
-  }, [mostrarResumenMunicipio, territorioTipo, territorioId, anio]);
+  }, [mostrarResumenMunicipio, territorioTipo, territorioId, anio, tipoVer]);
   const [filtroPartido, setFiltroPartido] = useState('todos');
   const promovidosFiltrados = useMemo(() => {
     if (filtroPartido === 'todos') return promovidosConPosicion;
@@ -1441,16 +1460,19 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
       )}
       {coloreadoActivo && modoColoreado === 'partido' && (
         <div className="absolute top-2 left-1/2 -translate-x-1/2 z-[1000] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl shadow-xl px-3 py-2 flex flex-col items-center gap-1.5 max-w-[92%]">
-          {aniosDelTipo.length > 0 ? (
+          {opcionesHistorico.length > 0 ? (
             <div className="flex items-center gap-1.5">
               <span className="text-[7px] md:text-[9px] text-slate-500 font-bold uppercase">Ver:</span>
-              <div className="flex gap-1">
-                {aniosDelTipo.map((a) => (
-                  <button key={a} onClick={() => setAnio(a)}
-                    className={`px-1.5 md:px-2.5 py-0.5 md:py-1 rounded-full text-[8px] md:text-[10px] font-bold ${anio === a ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
-                    {a}
-                  </button>
-                ))}
+              <div className="flex flex-wrap gap-1 justify-center">
+                {opcionesHistorico.map((o) => {
+                  const activa = anio === o.anio && tipoVer === o.tipo;
+                  return (
+                    <button key={`${o.tipo}-${o.anio}`} onClick={() => { setTipoVer(o.tipo); setAnio(o.anio); }}
+                      className={`px-1.5 md:px-2.5 py-0.5 md:py-1 rounded-full text-[8px] md:text-[10px] font-bold ${activa ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
+                      {o.tipo === tipoEleccion ? o.anio : `${ETIQUETA_CORTA[o.tipo] || o.tipo} ${o.anio}`}
+                    </button>
+                  );
+                })}
               </div>
             </div>
           ) : (
