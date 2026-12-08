@@ -251,6 +251,9 @@ export default function AdminPlataforma() {
   const [archivoResultados, setArchivoResultados] = useState(null);
   const [archivoAfiliados, setArchivoAfiliados] = useState(null);
   const [subiendoResultados, setSubiendoResultados] = useState(false);
+  const [archivoDemografia, setArchivoDemografia] = useState(null);
+  const [subiendoDemografia, setSubiendoDemografia] = useState(false);
+  const [mensajeDemografia, setMensajeDemografia] = useState('');
   const [subiendoAfiliados, setSubiendoAfiliados] = useState(false);
   const [mensajeCargaResultados, setMensajeCargaResultados] = useState('');
   const [mensajeCargaAfiliados, setMensajeCargaAfiliados] = useState('');
@@ -436,6 +439,23 @@ export default function AdminPlataforma() {
       setMensajeCargaResultados('⚠️ ' + (e.response?.data?.error || e.message));
     }
     setSubiendoResultados(false);
+  };
+
+  // 🆕 Perfil demográfico por sección (Censo 2020, lista nominal por sexo)
+  const subirDemografia = async () => {
+    if (!archivoDemografia) return;
+    setSubiendoDemografia(true);
+    setMensajeDemografia('');
+    const fd = new FormData();
+    fd.append('archivo', archivoDemografia);
+    fd.append('estado_id', estadoCarga);
+    try {
+      const { data } = await axios.post(`${API_URL}/admin/subir-demografia`, fd, { headers: { ...headers, 'Content-Type': 'multipart/form-data' } });
+      setMensajeDemografia(data.mensaje);
+    } catch (e) {
+      setMensajeDemografia('⚠️ ' + (e.response?.data?.error || e.message));
+    }
+    setSubiendoDemografia(false);
   };
 
   const subirAfiliados = async () => {
@@ -692,6 +712,21 @@ export default function AdminPlataforma() {
               </button>
             </div>
             {mensajeCargaResultados && <p className="text-[10px] text-slate-300 mt-2">{mensajeCargaResultados}</p>}
+          </div>
+
+          {/* 🆕 Perfil demográfico por sección */}
+          <div className="border-t border-slate-800 pt-3">
+            <p className="text-xs font-bold text-slate-300 mb-2">Perfil demográfico por sección</p>
+            <p className="text-[9px] text-slate-500 mb-2">CSV con la columna <code className="text-indigo-300">seccion</code> y columnas numéricas (Censo INEGI, lista nominal por sexo). Se suma a lo ya cargado.</p>
+            <div className="flex gap-2">
+              <input type="file" accept=".csv" onChange={(e) => setArchivoDemografia(e.target.files[0])}
+                className="flex-1 text-[10px] text-slate-300" />
+              <button onClick={subirDemografia} disabled={!archivoDemografia || subiendoDemografia}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold disabled:opacity-40 flex-shrink-0">
+                {subiendoDemografia ? '⏳...' : 'Subir'}
+              </button>
+            </div>
+            {mensajeDemografia && <p className="text-[10px] text-slate-300 mt-2">{mensajeDemografia}</p>}
           </div>
 
           {/* Afiliados */}
