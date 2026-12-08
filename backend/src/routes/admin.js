@@ -431,6 +431,70 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
 });
 
 /**
+ * 🆕 POST /api/admin/subir-demografia
+ * Perfil demográfico por sección (Censo INEGI 2020, lista nominal por
+ * sexo del INE, etc.). CSV con la columna "seccion" y cualquier número
+ * de columnas numéricas (ej. pobtot,p_18a24,graproes,ln_mujeres...).
+ * Se MEZCLA con lo que ya había: subir el Censo y luego el archivo de
+ * sexo no borra uno al otro. Son datos agregados (cantidades), nunca
+ * datos de personas.
+ */
+async function asegurarTablaDemografia() {
+  await query(`CREATE TABLE IF NOT EXISTS demografia_seccion (
+    seccion_id INTEGER PRIMARY KEY REFERENCES secciones(id) ON DELETE CASCADE,
+    datos JSONB NOT NULL DEFAULT '{}'::jsonb,
+    actualizado_en TIMESTAMPTZ DEFAULT now()
+  )`);
+  await query('ALTER TABLE demografia_seccion ENABLE ROW LEVEL SECURITY');
+}
+router.post('/subir-demografia', upload.single('archivo'), async (req, res) => {
+  const { estado_id } = req.body;
+  if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ningún archivo' });
+  if (!estado_id) return res.status(400).json({ ok: false, error: 'Falta el estado' });
+  try {
+    const lineas = req.file.buffer.toString('utf-8').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
+    const encabezado = lineas[0].toLowerCase().split(',').map((c) => c.trim());
+    const idxSeccion = encabezado.indexOf('seccion');
+    if (idxSeccion === -1) return res.status(400).json({ ok: false, error: 'El CSV debe tener la columna "seccion"' });
+    const campos = encabezado.map((c, i) => (i !== idxSeccion && /^[a-z][a-z0-9_]{0,39}$/.test(c) ? c : null));
+    if (campos.filter(Boolean).length === 0) return res.status(400).json({ ok: false, error: 'El CSV no trae columnas de datos' });
+    if (campos.filter(Boolean).length > 80) return res.status(400).json({ ok: false, error: 'Máximo 80 columnas de datos' });
+
+    await asegurarTablaDemografia();
+    const mapaSecciones = new Map(
+      (await query('SELECT id, numero FROM secciones WHERE estado_id=$1', [estado_id])).rows.map((r) => [r.numero, r.id])
+    );
+    const porSeccion = new Map(); let errores = 0;
+    for (const linea of lineas.slice(1)) {
+      const cols = linea.split(',').map((c) => c.trim());
+      const sid = mapaSecciones.get(parseInt(cols[idxSeccion]));
+      if (!sid) { errores++; continue; }
+      const datos = porSeccion.get(sid) || {};
+      campos.forEach((c, i) => {
+        if (!c) return;
+        const v = parseFloat(cols[i]);
+        if (Number.isFinite(v)) datos[c] = v;
+      });
+      porSeccion.set(sid, datos);
+    }
+    const ids = [...porSeccion.keys()];
+    for (let k = 0; k < ids.length; k += 1000) {
+      const b = ids.slice(k, k + 1000);
+      await query(
+        `INSERT INTO demografia_seccion (seccion_id, datos)
+         SELECT s, d FROM unnest($1::int[], $2::jsonb[]) AS t(s, d)
+         ON CONFLICT (seccion_id) DO UPDATE SET datos = demografia_seccion.datos || EXCLUDED.datos, actualizado_en = now()`,
+        [b, b.map((id) => JSON.stringify(porSeccion.get(id)))]
+      );
+    }
+    res.json({ ok: true, mensaje: `✅ Perfil demográfico cargado en ${ids.length} secciones (${campos.filter(Boolean).length} datos por sección). ${errores} filas sin sección válida.` });
+  } catch (e) {
+    console.error('Error cargando demografía:', e);
+    res.status(500).json({ ok: false, error: 'Error al cargar el archivo de demografía' });
+  }
+});
+
+/**
  * 🆕 POST /api/admin/importar-calles-inegi
  * Descarga el catálogo de vialidades del INEGI para Tlaxcala y lo
  * carga a la base — un botón, sin necesitar Shell de Render (que

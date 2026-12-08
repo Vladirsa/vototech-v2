@@ -532,10 +532,19 @@ router.get('/seccion/:numero', async (req, res) => {
       ? Math.max(1, Math.ceil((new Date(campana.fecha_eleccion) - new Date()) / 86400000))
       : null;
 
+    // 🆕 Perfil demográfico (Censo 2020, lista nominal por sexo). Si la
+    // tabla aún no existe (nadie ha subido datos), simplemente no se manda.
+    let demografia = null;
+    try {
+      const d = await query('SELECT datos FROM demografia_seccion WHERE seccion_id=$1', [seccion.id]);
+      demografia = d.rows[0]?.datos || null;
+    } catch { demografia = null; }
+
     res.json({
       ok: true,
       data: {
         seccion: seccion.numero,
+        demografia,
         municipio: seccion.municipio,
         lista_nominal: seccion.lista_nominal,
         distrito_federal: seccion.distrito_federal,
