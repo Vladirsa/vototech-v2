@@ -184,6 +184,40 @@ function capasDeTerritorioDisponibles(territorioTipo) {
   if (territorioTipo === 'distrito_federal') return ['secciones', 'municipio', 'distrito_local'];
   return ['secciones', 'municipio', 'distrito_local', 'distrito_federal', 'senaduria'];
 }
+// 🆕 Perfil de la sección: Censo INEGI 2020 + lista nominal por sexo (INE).
+// Solo muestra lo que venga en los datos; si falta un dato, no aparece.
+function PerfilDemografico({ d }) {
+  const pct = (a, b) => (Number.isFinite(a) && b > 0 ? `${Math.round((a / b) * 100)}%` : null);
+  const ln = d.ln_total > 0 ? d.ln_total : null;
+  const tarjetas = [
+    ['Población (2020)', Number.isFinite(d.pobtot) ? d.pobtot.toLocaleString() : null],
+    ['Jóvenes 18–24', pct(d.p_18a24, d.p_18ymas), 'de los adultos'],
+    ['Adultos 60+', pct(d.p_60ymas, d.p_18ymas), 'de los adultos'],
+    ['Mujeres en lista', ln ? pct(d.ln_mujeres, ln) : null, ln ? `${d.ln_mujeres.toLocaleString()} electoras` : ''],
+    ['Escolaridad', Number.isFinite(d.graproes) ? `${d.graproes.toFixed(1)} años` : null, 'promedio'],
+    ['Sin servicio de salud', pct(d.psinder, d.pobtot), 'de la población'],
+    ['Hogares con internet', pct(d.vph_inter, d.tvivparhab)],
+    ['Hogares con auto', pct(d.vph_autom, d.tvivparhab)],
+    ['Desempleo', pct(d.pdesocup, d.pea), 'de quienes buscan trabajo'],
+  ].filter((t) => t[1] != null);
+  if (tarjetas.length === 0) return null;
+  return (
+    <div>
+      <div className="text-[10px] font-bold text-slate-500 uppercase mb-2">🏘️ Perfil de la sección</div>
+      <div className="grid grid-cols-3 gap-2">
+        {tarjetas.map(([titulo, valor, nota]) => (
+          <div key={titulo} className="bg-slate-800/60 rounded-lg p-2 text-center">
+            <div className="text-sm font-black text-white">{valor}</div>
+            <div className="text-[8px] text-slate-400 leading-tight">{titulo}</div>
+            {nota ? <div className="text-[7px] text-slate-500 leading-tight">{nota}</div> : null}
+          </div>
+        ))}
+      </div>
+      <div className="text-[7px] text-slate-600 mt-1">Fuente: INEGI, Censo 2020 por sección · INE, lista nominal por sexo.</div>
+    </div>
+  );
+}
+
 export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo, territorioId, tipoEleccion = 'ayuntamiento', fechaEleccion }) {
   const anioCampana = fechaEleccion ? new Date(fechaEleccion).getFullYear() : null;
   const capasDisponibles = capasDeTerritorioDisponibles(territorioTipo);
@@ -1733,6 +1767,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
                   <div className="bg-slate-800/60 rounded-lg p-2.5 text-center"><div className="text-base font-black text-indigo-400">{fichaTecnica.participacion_pct != null ? `${fichaTecnica.participacion_pct}%` : 'N/D'}</div><div className="text-[8px] text-slate-500">Participación</div></div>
                 </div>
               </div>
+              {fichaTecnica.demografia && <PerfilDemografico d={fichaTecnica.demografia} />}
               {fichaTecnica.anio_historico && modoColoreado !== 'campana' ? (
                 <div className="bg-slate-800/60 rounded-lg p-2.5">
                   <div className="text-[10px] text-slate-500 uppercase font-bold mb-1.5">Resultados históricos {fichaTecnica.anio_historico}</div>
