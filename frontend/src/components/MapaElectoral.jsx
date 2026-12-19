@@ -357,7 +357,8 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     // vendas esa elección en otro estado.
     // 🔧 Estas cabeceras son de Tlaxcala: en otro estado no se muestran (antes salían en todos).
     setCabecerasDistritoFederal(Number(estadoId) === 29 ? { 1: 'Apizaco', 2: 'Tlaxcala de Xicohténcatl', 3: 'Zacatelco' } : {});
-    api.get('/promovidos')
+    // 🆕 VELOCIDAD — versión ligera: solo lo que el mapa dibuja (ver /promovidos/para-mapa).
+    api.get('/promovidos/para-mapa')
       .then(r => setPromovidos(r.data.data))
       .catch(() => setPromovidos([]));
     api.get('/promovidos-analitica/concentrado-mapa').then(r => setConcentrado(r.data.data)).catch(() => setConcentrado(null));
@@ -652,18 +653,18 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
   const [seccionesActivas7d, setSeccionesActivas7d] = useState(new Set());
   useEffect(() => {
     if (!capaPulso) return;
-    api.get('/promovidos').then(r => {
-      const haceUnaSemana = Date.now() - 7 * 86400000;
-      const activas = new Set();
-      r.data.data.forEach((p) => {
-        const fechaRef = p.ultimo_contacto || p.creado_en;
-        if (fechaRef && new Date(fechaRef).getTime() > haceUnaSemana && p.seccion_numero) {
-          activas.add(p.seccion_numero);
-        }
-      });
-      setSeccionesActivas7d(activas);
-    }).catch(() => setSeccionesActivas7d(new Set()));
-  }, [capaPulso]);
+    // 🆕 VELOCIDAD — ya no se vuelve a descargar la lista: se usa la que
+    // el mapa ya tiene en memoria.
+    const haceUnaSemana = Date.now() - 7 * 86400000;
+    const activas = new Set();
+    promovidos.forEach((p) => {
+      const fechaRef = p.ultimo_contacto || p.creado_en;
+      if (fechaRef && new Date(fechaRef).getTime() > haceUnaSemana && p.seccion_numero) {
+        activas.add(p.seccion_numero);
+      }
+    });
+    setSeccionesActivas7d(activas);
+  }, [capaPulso, promovidos]);
   const [eventosAgenda, setEventosAgenda] = useState([]);
   const [conteoAgenda, setConteoAgenda] = useState(0);
   const [capaAgenda, setCapaAgenda] = useState(false);
@@ -749,7 +750,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
           nombre: formPunto.nombre, telefono: formPunto.telefono,
           lat: puntoNuevo.lat, lng: puntoNuevo.lng, consentimiento: true,
         });
-        api.get('/promovidos').then(r => setPromovidos(r.data.data));
+        api.get('/promovidos/para-mapa').then(r => setPromovidos(r.data.data));
       } else {
         await api.post('/activos', {
           tipo: tipoColocando, direccion: formPunto.direccion || '',
