@@ -343,6 +343,27 @@ function ModalDetalle({ promovidoId, onCerrar, onActualizado }) {
   const [guardandoNota, setGuardandoNota] = useState(false);
 
   const cargar = () => api.get(`/promovidos/${promovidoId}`).then((r) => { setDetalle(r.data.data); setForm(r.data.data); });
+
+  // 🆕 Baja de datos: borrar a la persona de la campaña (no se puede deshacer).
+  const rolUsuario = useAuth((st) => st.usuario?.rol);
+  const puedeBorrar = ['candidato', 'jefe_campana', 'coord_general'].includes(rolUsuario);
+  const [bajaAbierta, setBajaAbierta] = useState(false);
+  const [motivoBaja, setMotivoBaja] = useState('');
+  const [borrando, setBorrando] = useState(false);
+  const [errorBaja, setErrorBaja] = useState('');
+  const borrarPersona = async () => {
+    if (!motivoBaja) { setErrorBaja('Elige el motivo.'); return; }
+    setBorrando(true); setErrorBaja('');
+    try {
+      const { data } = await api.delete(`/promovidos/${promovidoId}`, { data: { motivo: motivoBaja } });
+      if (data?.data?.fotos_con_error > 0) alert(data.mensaje);
+      onActualizado();
+      onCerrar();
+    } catch (e) {
+      setErrorBaja(e.response?.data?.error || 'No se pudieron borrar los datos. Revisa tu conexión e intenta de nuevo.');
+      setBorrando(false);
+    }
+  };
   const cargarInteracciones = () => api.get(`/promovidos/${promovidoId}/interacciones`).then((r) => setInteracciones(r.data.data)).catch(() => setInteracciones([]));
   useEffect(() => { cargar(); cargarInteracciones(); }, [promovidoId]);
 
@@ -511,6 +532,41 @@ function ModalDetalle({ promovidoId, onCerrar, onActualizado }) {
             </div>
           )}
         </div>
+
+        {/* 🆕 Baja de datos — solo mandos de campaña */}
+        {puedeBorrar && (
+          <div className="mt-4 pt-3 border-t border-slate-800">
+            {!bajaAbierta ? (
+              <button type="button" onClick={() => setBajaAbierta(true)} className="w-full py-2.5 rounded-lg border border-red-500/40 text-red-400 text-xs font-bold">
+                🗑️ Borrar los datos de esta persona
+              </button>
+            ) : (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 space-y-2">
+                <p className="text-xs text-slate-200"><strong>Esto no se puede deshacer.</strong> Se borran su registro, sus notas y las fotos de su credencial, si las hay.</p>
+                <label className="block text-[11px] text-slate-400">Motivo</label>
+                <select value={motivoBaja} onChange={(e) => setMotivoBaja(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-lg bg-slate-900 border border-slate-700 text-white text-sm">
+                  <option value="">Elige un motivo...</option>
+                  <option value="solicitud_titular">La persona pidió que se borraran sus datos</option>
+                  <option value="duplicado">Está duplicada</option>
+                  <option value="error_captura">Se capturó por error</option>
+                </select>
+                {motivoBaja === 'solicitud_titular' && (
+                  <p className="text-[11px] text-amber-300">Nadie del equipo podrá volver a registrar su teléfono. Solo ella misma, desde el enlace público.</p>
+                )}
+                {errorBaja && <p className="text-[11px] text-red-400">{errorBaja}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => { setBajaAbierta(false); setMotivoBaja(''); setErrorBaja(''); }} disabled={borrando}
+                    className="py-2.5 rounded-lg bg-slate-800 text-slate-300 text-xs font-bold">Cancelar</button>
+                  <button type="button" onClick={borrarPersona} disabled={borrando || !motivoBaja}
+                    className="py-2.5 rounded-lg bg-red-600 text-white text-xs font-bold disabled:opacity-40">
+                    {borrando ? 'Borrando...' : 'Sí, borrar'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -664,7 +720,7 @@ function ModalImportar({ onCerrar, onImportado }) {
         {resultado && !resultado.error && (
           <div className="space-y-3">
             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 text-sm text-emerald-300">
-              ✅ {resultado.importados} importados · {resultado.duplicados} ya existían (se omitieron) · {resultado.errores} con error
+              ✅ {resultado.importados} importados · {resultado.duplicados} ya existían (se omitieron) · {resultado.errores} con error{resultado.bloqueados > 0 ? ` · ${resultado.bloqueados} no se subieron porque pidieron que se borraran sus datos` : ''}
             </div>
             <button onClick={onCerrar} className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-bold">Cerrar</button>
           </div>
