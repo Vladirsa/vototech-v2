@@ -11,6 +11,7 @@ import QRCode from 'qrcode';
 import { query } from '../db/pool.js';
 import { asegurarColumnasEstrategia } from '../lib/numeroParaGanar.js';
 import { leerPrivacidadCredencial, guardarPrivacidadCredencial } from '../lib/privacidadCredencial.js';
+import { resumenPurga, purgarCiudadanos } from '../lib/bajaDatos.js';
 import {
   generarToken, requiereAuth, requiereRol, generarRefreshToken, validarYRotarRefreshToken, revocarRefreshToken,
   firmarTokenTemporal, verificarTokenTemporal, estadoVivo, olvidarEstadoUsuario, revocarSesionesDe } from '../middleware/auth.js';
@@ -845,6 +846,53 @@ router.patch('/privacidad-credencial', requiereAuth, requiereRol('candidato', 'j
   } catch (e) {
     console.error('Error guardando privacidad de credencial:', e);
     res.status(500).json({ ok: false, error: 'No se pudo guardar el cambio. Intenta de nuevo.' });
+  }
+});
+
+/**
+ * 🆕 GET /api/auth/purga-ciudadanos
+ * Cuántos ciudadanos y fotos se borrarían. Solo el candidato.
+ */
+router.get('/purga-ciudadanos', requiereAuth, requiereRol('candidato'), async (req, res) => {
+  try {
+    res.json({ ok: true, data: await resumenPurga(req.usuario.campana_id) });
+  } catch (e) {
+    console.error('Error en resumen de purga:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo calcular el resumen' });
+  }
+});
+
+/**
+ * 🆕 POST /api/auth/purga-ciudadanos
+ * Borra a TODOS los ciudadanos de la campaña (al terminar la elección).
+ * No se puede deshacer. Solo el candidato, con su contraseña y
+ * escribiendo la palabra BORRAR.
+ */
+const limitePurga = rateLimit({ windowMs: 60 * 60 * 1000, max: 5, standardHeaders: true, legacyHeaders: false,
+  message: { ok: false, error: 'Demasiados intentos. Espera una hora e intenta de nuevo.' } });
+router.post('/purga-ciudadanos', requiereAuth, requiereRol('candidato'), limitePurga, async (req, res) => {
+  const { password, confirmacion } = req.body || {};
+  if (String(confirmacion || '').trim().toUpperCase() !== 'BORRAR') {
+    return res.status(400).json({ ok: false, error: 'Para confirmar, escribe la palabra BORRAR.' });
+  }
+  try {
+    const actualRes = await query('SELECT password_hash FROM usuarios WHERE id=$1 AND campana_id=$2', [req.usuario.sub, req.usuario.campana_id]);
+    const correcta = await bcrypt.compare(String(password || ''), actualRes.rows[0]?.password_hash || HASH_FALSO);
+    if (!correcta) {
+      registrarAcceso(req.usuario.campana_id, req.usuario.sub, 'purga_password_fallida', req);
+      return res.status(403).json({ ok: false, error: 'La contraseña no es correcta. No se borró nada.' });
+    }
+    const data = await purgarCiudadanos({ campanaId: req.usuario.campana_id, usuario: req.usuario, ip: req.ip });
+    registrarAcceso(req.usuario.campana_id, req.usuario.sub, 'purga_ciudadanos', req);
+    res.json({
+      ok: true, data,
+      mensaje: data.fotos_con_error > 0
+        ? `Se borraron ${data.ciudadanos_borrados} ciudadanos, pero ${data.fotos_con_error} fotos de credencial no se pudieron borrar. Avisa a soporte.`
+        : `✅ Se borraron ${data.ciudadanos_borrados} ciudadanos y ${data.fotos_borradas} fotos de credencial.`,
+    });
+  } catch (e) {
+    console.error('Error en purga de ciudadanos:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo completar el borrado. Intenta de nuevo; lo que ya se borró no regresa.' });
   }
 });
 
