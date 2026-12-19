@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { filtroAlcance } from '../lib/alcance.js';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
+import { asegurarColumnasEstrategia, calcularSeccion, factorDeParticipacion, partidosDelCandidato, COLCHON_PCT_DEFECTO, FACTOR_CUMPLIMIENTO } from '../lib/numeroParaGanar.js';
 
 const router = Router();
 router.use(requiereAuth);
@@ -29,8 +30,10 @@ router.get('/', async (req, res) => {
 
   try {
     // 1. Traer la campaña para saber su territorio, partido y tipo de elección
+    await asegurarColumnasEstrategia();
     const campanaRes = await query(
-      `SELECT partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion
+      `SELECT partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion,
+              coalicion, participacion_esperada, colchon_pct
        FROM campanas WHERE id = $1`,
       [campanaId]
     );
@@ -131,53 +134,45 @@ router.get('/', async (req, res) => {
       porSeccion[fila.seccion].total += fila.votos;
     }
 
-    // 5. Calcular análisis por sección
-    const CONVERSION_PROMOVIDO_A_VOTO = 0.65; // cada promovido comprometido aporta ~0.65 votos seguros
+    // 5. NÚMERO PARA GANAR por sección (ver lib/numeroParaGanar.js).
+    // 🔧 REHECHO (auditoría AUD-2026-12-01): antes se calculaba como si
+    // se ganara con 50% + 1, con un solo partido, sin ajustar la
+    // participación y sumando promovidos encima del voto histórico.
+    const partidos = partidosDelCandidato(campana);
+    const colchonPct = campana.colchon_pct != null ? Number(campana.colchon_pct) : COLCHON_PCT_DEFECTO;
+    let totalRef = 0, lnTotal = 0;
+    for (const d of Object.values(porSeccion)) {
+      if (d.lista_nominal > 0) { totalRef += d.total; lnTotal += d.lista_nominal; }
+    }
+    const participacion = factorDeParticipacion({
+      totalVotosReferencia: totalRef, listaNominalTotal: lnTotal,
+      participacionEsperadaPct: campana.participacion_esperada,
+    });
     const analisis = [];
 
     for (const [seccNum, datos] of Object.entries(porSeccion)) {
-      const votosPartido = datos.votos[campana.partido] || 0;
-      const votosOposicion = datos.total - votosPartido;
-      const ganador = Object.entries(datos.votos).sort((a, b) => b[1] - a[1])[0]?.[0];
-      const margenPct = datos.total > 0 ? (votosPartido / datos.total * 100 - 50) : 0;
-
       const promos = promosPorSeccion[seccNum] || { si_va: 0, no_va: 0, sin_definir: 0 };
-      const votosConPromovidos = votosPartido + (promos.si_va + promos.sin_definir) * CONVERSION_PROMOVIDO_A_VOTO;
-      const votosNecesarios = Math.floor(datos.total / 2) + 1;
-      const deficit = Math.max(0, votosNecesarios - votosConPromovidos);
-      const promosNecesarios = Math.ceil(deficit / CONVERSION_PROMOVIDO_A_VOTO);
-      const ritmoDiario = diasRestantes > 0 ? +(promosNecesarios / diasRestantes).toFixed(1) : promosNecesarios;
+      const c = calcularSeccion({
+        votos: datos.votos, listaNominal: datos.lista_nominal || 0, partidos,
+        factorParticipacion: participacion.factor, colchonPct, comprometidos: promos.si_va,
+      });
+      const ritmoDiario = diasRestantes > 0 ? +(c.promovidos_faltantes / diasRestantes).toFixed(1) : c.promovidos_faltantes;
 
-      let prioridad, score;
-      const gana = ganador === campana.partido;
+      const prioridad = c.prioridad;
+      const m = Math.abs(c.margen_pts);
+      let score;
+      if (prioridad === 'disputa') score = 90;
+      else if (prioridad === 'critica') score = 80 - (m - 5) * 2;
+      else if (prioridad === 'recuperable') score = 60 - (m - 10);
+      else if (prioridad === 'consolidar') score = m <= 15 ? 40 : 15;
+      else score = 5;
 
-      if (gana && Math.abs(margenPct) <= 10) { prioridad = 'consolidar'; score = 40; }
-      else if (gana) { prioridad = 'consolidar'; score = 15; }
-      // 🔧 CORREGIDO — "disputa" iba al final y nunca se asignaba (la
-      // condición de "crítica" la absorbía). Ahora se evalúa primero.
-      else if (Math.abs(margenPct) <= 5) { prioridad = 'disputa'; score = 85; }
-      else if (Math.abs(margenPct) <= 8) { prioridad = 'critica'; score = 100 - Math.abs(margenPct); }
-      else if (Math.abs(margenPct) <= 20) { prioridad = 'recuperable'; score = 70 - Math.abs(margenPct); }
-      else { prioridad = 'perdida'; score = 5; }
-
-      // Ajustar score: entre más faltan días, más urgente (multiplicador)
+      // Urgencia por días restantes, y baja conforme avanza la meta de la sección.
       const factorUrgencia = diasRestantes < 30 ? 1.5 : diasRestantes < 90 ? 1.2 : 1;
-      // 🆕 CORREGIDO — esta línea todavía usaba "promos.base" y
-      // "promos.persuadible" (campos que ya NO existen desde que el
-      // sistema se simplificó a "va a votar Sí/No/Sin definir"). Al
-      // sumar dos "undefined" el resultado era NaN, y ese NaN se
-      // multiplicaba con TODO el score — por eso las fichas de
-      // priorización mostraban datos rotos/desactualizados en vez de
-      // reflejar el avance real de promovidos. Ahora usa los campos
-      // reales: si_va + sin_definir (los mismos que sí cuentan como
-      // "votos con promovidos" arriba).
-      score = score * factorUrgencia * (1 - Math.min(0.7, (promos.si_va + promos.sin_definir) / Math.max(1, promosNecesarios) * 0.5));
+      score = score * factorUrgencia * (1 - Math.min(0.7, (c.avance_pct / 100) * 0.5));
 
-      // TERCERA DIMENSIÓN: cobertura de estructura. Una sección
-      // prioritaria (crítica/recuperable/disputa) sin NADIE asignado
-      // todavía sube 25% — es un hueco real que nadie está llenando.
-      // Si ya tiene 3+ personas trabajándola, baja un poco — ya se
-      // está atendiendo, hay secciones más urgentes que atender primero.
+      // Cobertura de estructura: una sección prioritaria sin nadie
+      // asignado sube 25%; con 3 o más personas baja un poco.
       const personasAsignadas = estructuraPorSeccion[seccNum] || 0;
       const esPrioritaria = ['critica', 'recuperable', 'disputa'].includes(prioridad);
       let ajusteEstructura = 1;
@@ -188,21 +183,24 @@ router.get('/', async (req, res) => {
       analisis.push({
         seccion: parseInt(seccNum),
         lista_nominal: datos.lista_nominal,
-        votos_totales: datos.total,
-        votos_partido: votosPartido,
-        ganador_historico: ganador,
-        margen_pct: +margenPct.toFixed(1),
-        // 🆕 CORREGIDO — antes mandaba promos.base/persuadible/adversario
-        // (undefined desde la simplificación a Sí/No/Sin definir), y el
-        // frontend de Priorización sumaba esos "undefined" para mostrar
-        // "Promovidos: NaN de X" en cada tarjeta. Ahora manda los campos
-        // reales, manteniendo los mismos nombres de propiedad para no
-        // romper al frontend que ya los consume.
+        votos_totales: c.votos_totales,
+        votos_partido: c.votos_propios,          // suma de la coalición
+        ganador_historico: c.mas_votado,
+        rival_principal: c.rival_principal,
+        votos_rival: c.votos_rival,
+        margen_pct: c.margen_pts,                // puntos de ventaja (+) o desventaja (−) contra el rival
+        votantes_esperados: c.votantes_esperados,
+        voto_historico_esperado: c.voto_historico_esperado,
+        numero_para_ganar: c.numero_para_ganar,
+        votos_asegurados: c.votos_asegurados,
+        avance_pct: c.avance_pct,
+        meta_promovidos: c.meta_promovidos,
+        // Se conservan estos nombres para no romper pantallas existentes:
         promovidos_base: promos.si_va,
         promovidos_persuadibles: promos.sin_definir,
         promovidos_adversarios: promos.no_va,
-        deficit_votos: Math.round(deficit),
-        promovidos_necesarios: promosNecesarios,
+        deficit_votos: c.faltan_votos,           // votos que faltan por asegurar
+        promovidos_necesarios: c.promovidos_faltantes,
         ritmo_diario_necesario: ritmoDiario,
         personas_asignadas: personasAsignadas,
         sin_cobertura: esPrioritaria && personasAsignadas === 0,
@@ -217,6 +215,15 @@ router.get('/', async (req, res) => {
       ok: true,
       data: analisis,
       dias_restantes: diasRestantes,
+      // Con qué supuestos se calculó, para que el número se pueda explicar.
+      supuestos: {
+        partidos_del_candidato: partidos,
+        eleccion_referencia: `${campana.tipo_eleccion} ${anio}`,
+        participacion_referencia_pct: participacion.participacionReferenciaPct,
+        participacion_esperada_pct: participacion.ajustado ? Number(campana.participacion_esperada) : null,
+        colchon_pct: colchonPct,
+        factor_cumplimiento: FACTOR_CUMPLIMIENTO,
+      },
       resumen: {
         criticas: analisis.filter(a => a.prioridad === 'critica').length,
         recuperables: analisis.filter(a => a.prioridad === 'recuperable').length,
@@ -224,6 +231,8 @@ router.get('/', async (req, res) => {
         consolidar: analisis.filter(a => a.prioridad === 'consolidar').length,
         perdidas: analisis.filter(a => a.prioridad === 'perdida').length,
         promovidos_necesarios_total: analisis.reduce((s, a) => s + a.promovidos_necesarios, 0),
+        numero_para_ganar_total: analisis.reduce((s, a) => s + a.numero_para_ganar, 0),
+        votos_asegurados_total: analisis.reduce((s, a) => s + a.votos_asegurados, 0),
         secciones_prioritarias_sin_cobertura: analisis.filter(a => a.sin_cobertura).length,
       },
     });
@@ -361,7 +370,8 @@ router.get('/seccion/:numero', async (req, res) => {
     // (elecciones de Gobernador, Senaduría, Diputación) o por Región
     // (elecciones de Ayuntamiento/Presidencia de Comunidad, donde solo
     // hay UN municipio en juego y "distrito" no organiza nada real).
-    const campanaRes = await query('SELECT partido, tipo_eleccion, territorio_tipo, fecha_eleccion FROM campanas WHERE id=$1', [campanaId]);
+    await asegurarColumnasEstrategia();
+    const campanaRes = await query('SELECT partido, tipo_eleccion, territorio_tipo, fecha_eleccion, coalicion, colchon_pct FROM campanas WHERE id=$1', [campanaId]);
     const campana = campanaRes.rows[0];
     // 🆕 El mapa puede pedir otra elección (ej. Gobernador 2023) con ?tipo=; si no, la de la campaña.
     const tipoVer = /^[a-z_]{2,30}$/.test(String(req.query.tipo || '')) ? String(req.query.tipo) : campana.tipo_eleccion;
@@ -524,12 +534,19 @@ router.get('/seccion/:numero', async (req, res) => {
     // esto es lo que hacía ver la ficha "desactualizada" en el mapa.
     // Ahora usa los campos reales: si_va + sin_definir cuentan como
     // votos recuperables, igual que en el Motor de Priorización general.
-    const CONVERSION = 0.65;
-    const votosPartido = votos[campana.partido] || 0;
-    const votosConPromovidos = votosPartido + (promos.si_va + promos.sin_definir) * CONVERSION;
-    const votosNecesarios = totalVotos > 0 ? Math.floor(totalVotos / 2) + 1 : 0;
-    const deficit = Math.max(0, votosNecesarios - votosConPromovidos);
-    const promovidosNecesarios = Math.ceil(deficit / CONVERSION);
+    // 🔧 REHECHO — ahora usa el mismo "número para ganar" que la
+    // Priorización: contra el rival más fuerte, sumando la coalición y
+    // sin contar dos veces a los promovidos. (Aquí no se aplica el
+    // ajuste de participación esperada, que se calcula a nivel de todo
+    // el territorio en la Priorización.)
+    const calc = calcularSeccion({
+      votos, listaNominal: seccion.lista_nominal || 0, partidos: partidosDelCandidato(campana),
+      colchonPct: campana.colchon_pct != null ? Number(campana.colchon_pct) : COLCHON_PCT_DEFECTO,
+      comprometidos: promos.si_va,
+    });
+    const votosPartido = calc.votos_propios;
+    const deficit = calc.faltan_votos;
+    const promovidosNecesarios = calc.promovidos_faltantes;
 
     const diasRestantes = campana.fecha_eleccion
       ? Math.max(1, Math.ceil((new Date(campana.fecha_eleccion) - new Date()) / 86400000))

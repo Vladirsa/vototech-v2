@@ -9,6 +9,7 @@ import PDFDocument from 'pdfkit';
 import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import { query } from '../db/pool.js';
+import { asegurarColumnasEstrategia } from '../lib/numeroParaGanar.js';
 import {
   generarToken, requiereAuth, requiereRol, generarRefreshToken, validarYRotarRefreshToken, revocarRefreshToken,
   firmarTokenTemporal, verificarTokenTemporal, estadoVivo, olvidarEstadoUsuario, revocarSesionesDe } from '../middleware/auth.js';
@@ -716,8 +717,10 @@ router.post('/registrar-con-codigo', async (req, res) => {
  * que adivinar o mostrar solo un número sin contexto.
  */
 router.get('/mi-campana', requiereAuth, async (req, res) => {
+  await asegurarColumnasEstrategia();
   const resultado = await query(
-    `SELECT nombre_candidato, partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion, fecha_vencimiento, es_demo, estado_id
+    `SELECT nombre_candidato, partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion, fecha_vencimiento, es_demo, estado_id,
+            meta_votos, coalicion, participacion_esperada, colchon_pct
      FROM campanas WHERE id=$1`,
     [req.usuario.campana_id]
   );
@@ -756,6 +759,13 @@ const esquemaActualizarCampana = z.object({
   // necesario en Priorización.
   meta_votos: z.number({ invalid_type_error: 'La meta de votos debe ser un número' }).int().positive().max(50000000).optional(),
   fecha_eleccion: z.string().optional(),
+  // 🆕 Estrategia (número para ganar):
+  // coalicion — partidos que postulan al candidato además del principal.
+  coalicion: z.array(z.string().regex(/^[a-z_]{2,20}$/, 'Partido inválido')).max(12).optional(),
+  // participacion_esperada — % de la lista nominal que se espera que vote (null = igual que la referencia).
+  participacion_esperada: z.number().min(5, 'La participación esperada debe estar entre 5 y 95').max(95, 'La participación esperada debe estar entre 5 y 95').nullable().optional(),
+  // colchon_pct — ventaja de seguridad sobre el rival.
+  colchon_pct: z.number().min(0).max(50, 'El colchón no puede pasar de 50%').nullable().optional(),
 });
 
 router.patch('/mi-campana', requiereAuth, requiereRol('candidato', 'jefe_campana'), async (req, res) => {
@@ -773,10 +783,14 @@ router.patch('/mi-campana', requiereAuth, requiereRol('candidato', 'jefe_campana
   let i = 1;
   if (datos.meta_votos !== undefined) { columnas.push(`meta_votos=$${i++}`); valores.push(datos.meta_votos); }
   if (datos.fecha_eleccion !== undefined) { columnas.push(`fecha_eleccion=$${i++}`); valores.push(datos.fecha_eleccion || null); }
+  if (datos.coalicion !== undefined) { columnas.push(`coalicion=$${i++}::text[]`); valores.push([...new Set(datos.coalicion)]); }
+  if (datos.participacion_esperada !== undefined) { columnas.push(`participacion_esperada=$${i++}`); valores.push(datos.participacion_esperada); }
+  if (datos.colchon_pct !== undefined) { columnas.push(`colchon_pct=$${i++}`); valores.push(datos.colchon_pct); }
   valores.push(req.usuario.campana_id);
+  await asegurarColumnasEstrategia();
 
   const resultado = await query(
-    `UPDATE campanas SET ${columnas.join(', ')} WHERE id=$${i} RETURNING meta_votos, fecha_eleccion`,
+    `UPDATE campanas SET ${columnas.join(', ')} WHERE id=$${i} RETURNING meta_votos, fecha_eleccion, coalicion, participacion_esperada, colchon_pct`,
     valores
   );
   res.json({ ok: true, data: resultado.rows[0], mensaje: '✅ Configuración de la campaña actualizada' });
