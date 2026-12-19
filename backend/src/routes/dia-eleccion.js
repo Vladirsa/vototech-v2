@@ -8,6 +8,7 @@ import { query } from '../db/pool.js';
 import { cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { resumirConteo, estimarFinal, votosDelBloque, partidosDeClave, combinacionesDeCoalicion, CLAVES_SIN_CANDIDATO } from '../lib/conteoRapido.js';
 import { filtroTerritorioSql, CLAVES_NO_PARTIDO } from '../lib/territorio.js';
+import { asegurarTablasJornada, horaDelEvento, resumirJornada, HORAS_CORTE } from '../lib/jornada.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
@@ -526,6 +527,114 @@ router.get('/casillas', async (req, res) => {
     personas_esperadas: c.total_casillas_seccion > 0 ? Math.round((c.seccion_lista_nominal || 0) / c.total_casillas_seccion) : null,
   }));
   res.json({ ok: true, data: conEstimado });
+});
+
+/**
+ * 🆕 GET /api/dia-eleccion/jornada
+ * Cómo va el día: cuántas casillas ya abrieron, cuáles faltan, y la
+ * afluencia en los cortes de las 11:00, 14:00 y 17:00. Cada quien ve
+ * solo las casillas de su alcance (el representante, la suya).
+ */
+router.get('/jornada', async (req, res) => {
+  try {
+    await asegurarTablasJornada();
+    const params = [req.usuario.campana_id];
+    const filtro = await filtroAlcance(req.usuario, params, COLS_CASILLA);
+    const casillasRes = await query(
+      `SELECT c.id, c.numero, c.abierta_en, c.cerrada_en, c.representante_id, c.suplente_id,
+              s.numero AS seccion_numero, u.nombre AS representante_nombre, u.telefono AS representante_telefono,
+              CASE WHEN n.total > 0 THEN ROUND(COALESCE(s.lista_nominal, 0)::numeric / n.total)::int END AS personas_esperadas
+       FROM casillas c JOIN secciones s ON s.id = c.seccion_id
+       LEFT JOIN usuarios u ON u.id = c.representante_id
+       LEFT JOIN (SELECT seccion_id, COUNT(*) AS total FROM casillas WHERE campana_id=$1 GROUP BY seccion_id) n ON n.seccion_id = c.seccion_id
+       WHERE c.campana_id=$1 ${filtro}
+       ORDER BY s.numero, c.numero`,
+      params
+    );
+    const casillas = casillasRes.rows;
+    const ids = casillas.map((c) => c.id);
+    const cortesRes = ids.length
+      ? await query('SELECT casilla_id, hora, votantes FROM casilla_cortes WHERE campana_id=$1 AND casilla_id = ANY($2)', [req.usuario.campana_id, ids])
+      : { rows: [] };
+
+    const resumen = resumirJornada(casillas, cortesRes.rows);
+    const sinAbrir = casillas.filter((c) => !c.abierta_en).slice(0, 100).map((c) => ({
+      id: c.id, seccion: c.seccion_numero, numero: c.numero,
+      representante: c.representante_nombre || null, telefono: c.representante_telefono || null,
+    }));
+    // Tarjetas para avisar: solo las propias del representante, o todas
+    // si son pocas (un coordinador con pocas casillas puede avisar por ellas).
+    const propias = casillas.filter((c) => c.representante_id === req.usuario.sub || c.suplente_id === req.usuario.sub);
+    const paraAvisar = (propias.length > 0 ? propias : casillas.length <= 12 ? casillas : []).map((c) => ({
+      id: c.id, seccion: c.seccion_numero, numero: c.numero, abierta_en: c.abierta_en, cerrada_en: c.cerrada_en,
+      personas_esperadas: c.personas_esperadas,
+      cortes: Object.fromEntries(cortesRes.rows.filter((x) => x.casilla_id === c.id).map((x) => [x.hora, x.votantes])),
+    }));
+    res.json({ ok: true, data: { horas_corte: HORAS_CORTE, resumen, sin_abrir: sinAbrir, casillas: paraAvisar } });
+  } catch (e) {
+    console.error('Error en jornada:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar el avance de la jornada' });
+  }
+});
+
+/**
+ * 🆕 POST /api/dia-eleccion/casillas/:id/jornada
+ * El representante avisa que su casilla ABRIÓ o CERRÓ.
+ * Cuerpo: { evento: 'abierta' | 'cerrada', cuando?: fecha ISO, deshacer?: true }
+ */
+router.post('/casillas/:id/jornada', async (req, res) => {
+  const { evento, cuando, deshacer } = req.body || {};
+  if (!['abierta', 'cerrada'].includes(evento)) return res.status(400).json({ ok: false, error: 'Evento inválido' });
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ ok: false, error: 'No encontrada' });
+  try {
+    await asegurarTablasJornada();
+    if (!(await puedeTocarCasilla(req.usuario, { casillaId: req.params.id }))) {
+      return res.status(403).json({ ok: false, error: 'Solo puedes avisar por la casilla que tienes asignada.' });
+    }
+    const col = evento === 'abierta' ? 'abierta' : 'cerrada';
+    const hora = deshacer ? null : horaDelEvento(cuando);
+    const r = await query(
+      `UPDATE casillas SET ${col}_en=$1, ${col}_por=$2 WHERE id=$3 AND campana_id=$4 RETURNING id, abierta_en, cerrada_en`,
+      [hora, deshacer ? null : req.usuario.sub, req.params.id, req.usuario.campana_id]
+    );
+    if (!r.rows[0]) return res.status(404).json({ ok: false, error: 'No encontrada' });
+    // El aviso en vivo es un extra: si falla, lo guardado no se pierde.
+    try { getIo().to(`campana:${req.usuario.campana_id}`).emit('jornada_actualizada', { casilla_id: req.params.id, evento }); } catch { /* sin tiempo real */ }
+    res.json({ ok: true, data: r.rows[0] });
+  } catch (e) {
+    console.error('Error registrando apertura/cierre:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo registrar el aviso' });
+  }
+});
+
+/**
+ * 🆕 POST /api/dia-eleccion/casillas/:id/corte
+ * Cuántas personas han votado en la casilla a cierta hora.
+ * Cuerpo: { hora: 11 | 14 | 17, votantes: número }
+ */
+router.post('/casillas/:id/corte', async (req, res) => {
+  const hora = Number(req.body?.hora), votantes = Number(req.body?.votantes);
+  if (!HORAS_CORTE.includes(hora)) return res.status(400).json({ ok: false, error: 'Hora de corte inválida' });
+  if (!Number.isInteger(votantes) || votantes < 0 || votantes > VOTOS_MAX_POR_CASILLA) {
+    return res.status(400).json({ ok: false, error: 'Escribe cuántas personas han votado (un número entero).' });
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ ok: false, error: 'No encontrada' });
+  try {
+    await asegurarTablasJornada();
+    if (!(await puedeTocarCasilla(req.usuario, { casillaId: req.params.id }))) {
+      return res.status(403).json({ ok: false, error: 'Solo puedes avisar por la casilla que tienes asignada.' });
+    }
+    await query(
+      `INSERT INTO casilla_cortes (campana_id, casilla_id, hora, votantes, capturado_por) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (casilla_id, hora) DO UPDATE SET votantes=$4, capturado_por=$5, capturado_en=now()`,
+      [req.usuario.campana_id, req.params.id, hora, votantes, req.usuario.sub]
+    );
+    try { getIo().to(`campana:${req.usuario.campana_id}`).emit('jornada_actualizada', { casilla_id: req.params.id, evento: 'corte' }); } catch { /* sin tiempo real */ }
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Error registrando corte:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo registrar el corte' });
+  }
 });
 
 /**

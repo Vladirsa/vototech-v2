@@ -39,13 +39,28 @@ async function comprimirParaClaude(bufferOriginal) {
 router.post('/leer-acta', upload.single('foto'), async (req, res) => {
   if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ninguna foto' });
 
+  // 🆕 El formulario manda qué casillas tiene el acta de ESTA campaña
+  // (partidos locales y combinaciones de coalición como "morena+pt").
+  // Si no las manda, se usan los partidos nacionales de siempre.
+  let claves = ['morena', 'pan', 'pri', 'prd', 'mc', 'pvem', 'pt'];
+  try {
+    const recibidas = JSON.parse(req.body?.claves || 'null');
+    if (Array.isArray(recibidas)) {
+      const validas = [...new Set(recibidas.map((c) => String(c).toLowerCase()))]
+        .filter((c) => /^[a-z_]{2,20}(\+[a-z_]{2,20}){0,4}$/.test(c)).slice(0, 40);
+      if (validas.length > 0) claves = validas;
+    }
+  } catch { /* claves mal formadas: se usan las de siempre */ }
+  const plantillaVotos = `{${claves.map((c) => `"${c}": 0`).join(', ')}}`;
+  const hayCombos = claves.some((c) => c.includes('+'));
+
   try {
     const { buffer, mediaType } = await comprimirParaClaude(req.file.buffer);
     const base64 = buffer.toString('base64');
 
     const respuesta = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 500,
+      max_tokens: 1000,
       messages: [{
         role: 'user',
         content: [
@@ -55,9 +70,11 @@ router.post('/leer-acta', upload.single('foto'), async (req, res) => {
             text: `Esta es una foto de un acta de escrutinio de una casilla electoral mexicana. Extrae los votos por partido/coalición que puedas leer con claridad.
 
 Responde ÚNICAMENTE con un objeto JSON (nada de texto antes o después, sin bloques de código) con esta forma exacta:
-{"votos": {"morena": 0, "pan": 0, "pri": 0, "prd": 0, "mc": 0, "pvem": 0, "pt": 0}, "nulos": 0, "casilla": "texto si es legible o null", "confianza": "alta|media|baja", "advertencia": "texto si algo no se pudo leer bien, o null"}
+{"votos": ${plantillaVotos}, "nulos": 0, "casilla": "texto si es legible o null", "confianza": "alta|media|baja", "advertencia": "texto si algo no se pudo leer bien, o null"}
 
 Reglas:
+- Usa EXACTAMENTE esas claves en "votos", ni más ni menos.${hayCombos ? '\n- Las claves con "+" (por ejemplo "morena+pt") son los renglones de COALICIÓN del acta: votos donde se marcaron juntos los logos de esos partidos. No las sumes a los partidos solos; cada renglón del acta va en su propia clave.' : ''}
+- "independiente" es el renglón de candidatura independiente y "no_registrados" el de candidaturas no registradas, si aparecen en la lista.
 - Solo incluye partidos que de verdad aparezcan en el acta con un número junto — si un partido no aparece o no se alcanza a leer, pon 0 y bájale a "confianza".
 - Si la imagen está borrosa, mal iluminada, o el acta no es legible en general, pon "confianza":"baja" y explica por qué en "advertencia".
 - NUNCA inventes un número que no puedas leer con razonable certeza — es preferible 0 con advertencia que un número incorrecto.`,
@@ -74,6 +91,16 @@ Reglas:
     } catch (e) {
       return res.status(500).json({ ok: false, error: 'La IA no pudo leer el acta con suficiente claridad. Captúralo a mano.' });
     }
+
+    // 🆕 Solo se aceptan las claves pedidas y números razonables: nada
+    // que la IA invente llega al formulario.
+    const votosLimpios = {};
+    for (const c of claves) {
+      const n = Number(datosExtraidos?.votos?.[c]);
+      votosLimpios[c] = Number.isInteger(n) && n >= 0 && n <= 3000 ? n : 0;
+    }
+    const nulosLimpios = Number(datosExtraidos?.nulos);
+    datosExtraidos = { ...datosExtraidos, votos: votosLimpios, nulos: Number.isInteger(nulosLimpios) && nulosLimpios >= 0 && nulosLimpios <= 3000 ? nulosLimpios : 0 };
 
     res.json({ ok: true, data: datosExtraidos });
   } catch (e) {
