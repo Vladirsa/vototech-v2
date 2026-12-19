@@ -8,12 +8,12 @@ import { query } from '../db/pool.js';
 import { cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { resumirConteo, estimarFinal, votosDelBloque, partidosDeClave, combinacionesDeCoalicion, CLAVES_SIN_CANDIDATO } from '../lib/conteoRapido.js';
 import { filtroTerritorioSql, CLAVES_NO_PARTIDO } from '../lib/territorio.js';
-import { asegurarTablasJornada, horaDelEvento, resumirJornada, HORAS_CORTE } from '../lib/jornada.js';
+import { asegurarTablasJornada, jornadaLista, horaDelEvento, resumirJornada, HORAS_CORTE, MAXIMO_CASILLAS_POR_GENERAL } from '../lib/jornada.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
 import { dentroDeAlcance, filtroAlcance } from '../lib/alcance.js';
-import { soloVeLoPropio, ROLES_MANDO } from '../lib/pertenencia.js';
+import { soloVeLoPropio, ROLES_MANDO, usuarioEsDeMiCampana } from '../lib/pertenencia.js';
 
 /**
  * 🔒 ¿Esta persona puede tocar esta casilla? Coordinadores y mandos:
@@ -24,20 +24,23 @@ import { soloVeLoPropio, ROLES_MANDO } from '../lib/pertenencia.js';
 async function puedeTocarCasilla(usuario, { casillaId, seccionId, numero }) {
   if (ROLES_MANDO.includes(usuario.rol)) return true; // mandos: cualquiera de su campaña
   const r = casillaId
-    ? await query('SELECT representante_id, suplente_id, seccion_id FROM casillas WHERE id=$1 AND campana_id=$2', [casillaId, usuario.campana_id])
+    ? await query('SELECT * FROM casillas WHERE id=$1 AND campana_id=$2', [casillaId, usuario.campana_id])
     : await query(
-      "SELECT representante_id, suplente_id, seccion_id FROM casillas WHERE campana_id=$1 AND seccion_id=$2 AND upper(replace(numero,' ',''))=upper(replace($3,' ',''))",
+      "SELECT * FROM casillas WHERE campana_id=$1 AND seccion_id=$2 AND upper(replace(numero,' ',''))=upper(replace($3,' ',''))",
       [usuario.campana_id, seccionId, numero]
     );
   const c = r.rows[0];
   if (c) {
     // Coordinadores: casillas de su territorio o de su equipo.
     if (!soloVeLoPropio(usuario)) {
-      return dentroDeAlcance(usuario, { personas: [c.representante_id, c.suplente_id], seccionId: c.seccion_id });
+      return dentroDeAlcance(usuario, { personas: [c.representante_id, c.suplente_id, c.representante_general_id].filter(Boolean), seccionId: c.seccion_id });
     }
     // Campo: casilla sin representante asignado todavía se permite (y
     // queda en la bitácora quién capturó). Si tiene dueño, solo él o su suplente.
-    if (!c.representante_id && !c.suplente_id) return true;
+    // 🆕 El representante general puede avisar y capturar por las casillas que recorre.
+    if (c.representante_general_id && c.representante_general_id === usuario.sub) return true;
+    // Casilla sin NADIE asignado (ni representante, ni suplente, ni general): se permite.
+    if (!c.representante_id && !c.suplente_id && !c.representante_general_id) return true;
     return c.representante_id === usuario.sub || c.suplente_id === usuario.sub;
   }
   if (casillaId) return false;
@@ -49,7 +52,12 @@ async function puedeTocarCasilla(usuario, { casillaId, seccionId, numero }) {
   return !hay.rows[0];
 }
 
-const COLS_CASILLA = { personas: ['c.representante_id', 'c.suplente_id'], seccion: 'c.seccion_id' };
+// 🆕 Ahora también cuenta el representante GENERAL de la casilla (la
+// columna se crea sola; mientras no exista, no se usa en consultas).
+const colsCasilla = () => ({
+  personas: ['c.representante_id', 'c.suplente_id', ...(jornadaLista() ? ['c.representante_general_id'] : [])],
+  seccion: 'c.seccion_id',
+});
 const COLS_PROMOVIDO = { personas: ['p.registrado_por', 'p.asignado_seguimiento_a'], seccion: 'p.seccion_id' };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -92,6 +100,14 @@ async function capturaBloqueadaPara(campanaId, rol) {
 }
 
 router.use(requiereAuth);
+
+// 🆕 Columnas y tabla de la jornada (apertura, cortes, representante
+// general): se crean solas la primera vez. Si fallara, el resto de
+// Día D sigue funcionando sin ellas.
+router.use(async (req, res, next) => {
+  try { await asegurarTablasJornada(); } catch (e) { console.error('No se pudieron preparar las tablas de jornada:', e.message); }
+  next();
+});
 
 /**
  * 🆕 GET /api/dia-eleccion/casillas-sugeridas
@@ -218,7 +234,7 @@ router.post('/casillas-sugeridas/:seccion_numero/generar', async (req, res) => {
 router.get('/prep', async (req, res) => {
   const campanaId = req.usuario.campana_id;
   const paramsCasillas = [campanaId];
-  const filtroCasillas = await filtroAlcance(req.usuario, paramsCasillas, COLS_CASILLA);
+  const filtroCasillas = await filtroAlcance(req.usuario, paramsCasillas, colsCasilla());
 
   const casillas = await query(
     // 🔒 Sin clave de elector ni domicilio del representante (antes
@@ -313,6 +329,7 @@ const esquemaCasilla = z.object({
   direccion: z.string().max(255).optional(),
   representante_id: z.string().uuid().nullable().optional(),
   suplente_id: z.string().uuid().nullable().optional(),
+  representante_general_id: z.string().uuid().nullable().optional(),
 });
 
 /**
@@ -356,6 +373,12 @@ router.post('/casillas', async (req, res) => {
   if (d.direccion !== undefined) { campos.push(`direccion=$${i++}`); valores.push(d.direccion); }
   if ('representante_id' in req.body) { campos.push(`representante_id=$${i++}`); valores.push(d.representante_id ?? null); }
   if ('suplente_id' in req.body) { campos.push(`suplente_id=$${i++}`); valores.push(d.suplente_id ?? null); }
+  if ('representante_general_id' in req.body && jornadaLista()) {
+    if (d.representante_general_id && !(await usuarioEsDeMiCampana(d.representante_general_id, req.usuario.campana_id))) {
+      return res.status(400).json({ ok: false, error: 'Esa persona no pertenece a tu campaña.' });
+    }
+    campos.push(`representante_general_id=$${i++}`); valores.push(d.representante_general_id ?? null);
+  }
 
   let resultado;
   if (campos.length > 0) {
@@ -503,11 +526,12 @@ router.get('/casillas', async (req, res) => {
   }
 
   const params = [req.usuario.campana_id];
-  const filtro = await filtroAlcance(req.usuario, params, COLS_CASILLA);
+  const filtro = await filtroAlcance(req.usuario, params, colsCasilla());
   const resultado = await query(
     `SELECT c.*, s.numero as seccion_numero, s.lista_nominal as seccion_lista_nominal, s.distrito_local,
             u.nombre as representante_nombre, u.telefono as representante_telefono,
             u2.nombre as suplente_nombre, u2.telefono as suplente_telefono,
+            ${jornadaLista() ? 'ug.nombre as general_nombre, ug.telefono as general_telefono,' : ''}
             (SELECT COUNT(*) FROM casillas c2 WHERE c2.campana_id=c.campana_id AND c2.seccion_id=c.seccion_id) as total_casillas_seccion,
             -- 🆕 Riesgo real de llenado del acta, según el estudio del
             -- ITE Tlaxcala 2024 sobre esta misma casilla/distrito —
@@ -517,6 +541,7 @@ router.get('/casillas', async (req, res) => {
      FROM casillas c JOIN secciones s ON s.id=c.seccion_id
      LEFT JOIN usuarios u ON u.id = c.representante_id
      LEFT JOIN usuarios u2 ON u2.id = c.suplente_id
+     ${jornadaLista() ? 'LEFT JOIN usuarios ug ON ug.id = c.representante_general_id' : ''}
      LEFT JOIN riesgo_llenado_distrito r ON r.distrito_local = s.distrito_local
      WHERE c.campana_id=$1
        ${filtro}`,
@@ -530,6 +555,77 @@ router.get('/casillas', async (req, res) => {
 });
 
 /**
+ * 🆕 GET /api/dia-eleccion/generales
+ * Quiénes son representantes generales, cuántas casillas recorre cada
+ * uno y cuántas casillas no tienen general. Coordinadores y mandos.
+ */
+router.get('/generales', async (req, res) => {
+  if (soloVeLoPropio(req.usuario)) return res.json({ ok: true, data: null });
+  try {
+    const params = [req.usuario.campana_id];
+    const filtro = await filtroAlcance(req.usuario, params, colsCasilla());
+    const r = await query(
+      `SELECT c.representante_general_id AS id, ug.nombre, ug.telefono, COUNT(*)::int AS casillas,
+              array_agg(DISTINCT s.numero ORDER BY s.numero) AS secciones
+       FROM casillas c JOIN secciones s ON s.id = c.seccion_id
+       LEFT JOIN usuarios ug ON ug.id = c.representante_general_id
+       WHERE c.campana_id=$1 ${filtro}
+       GROUP BY c.representante_general_id, ug.nombre, ug.telefono`,
+      params
+    );
+    const generales = r.rows.filter((g) => g.id).map((g) => ({ ...g, excede: g.casillas > MAXIMO_CASILLAS_POR_GENERAL }))
+      .sort((a, b) => b.casillas - a.casillas);
+    const sinGeneral = r.rows.find((g) => !g.id)?.casillas || 0;
+    res.json({ ok: true, data: { maximo_por_general: MAXIMO_CASILLAS_POR_GENERAL, generales, casillas_sin_general: sinGeneral, total_casillas: r.rows.reduce((a, g) => a + g.casillas, 0) } });
+  } catch (e) {
+    console.error('Error en generales:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar la lista de representantes generales' });
+  }
+});
+
+/**
+ * 🆕 POST /api/dia-eleccion/generales/asignar-seccion
+ * Pone (o quita) al representante general de TODAS las casillas de una
+ * sección, de un solo toque. Cuerpo: { seccion_numero, usuario_id | null }
+ */
+router.post('/generales/asignar-seccion', async (req, res) => {
+  if (soloVeLoPropio(req.usuario)) return res.status(403).json({ ok: false, error: 'Solo coordinadores y mandos pueden hacer esto.' });
+  const seccionNumero = Number(req.body?.seccion_numero);
+  const usuarioId = req.body?.usuario_id || null;
+  if (!Number.isInteger(seccionNumero)) return res.status(400).json({ ok: false, error: 'Sección inválida' });
+  if (usuarioId && !/^[0-9a-f-]{36}$/i.test(usuarioId)) return res.status(400).json({ ok: false, error: 'Persona inválida' });
+  if (!jornadaLista()) return res.status(503).json({ ok: false, error: 'Esta función todavía se está preparando. Intenta de nuevo en un momento.' });
+  try {
+    const seccion = await query('SELECT id FROM secciones WHERE estado_id=$2 AND numero=$1', [seccionNumero, req.usuario.estado_id]);
+    if (!seccion.rows[0]) return res.status(404).json({ ok: false, error: 'Sección no encontrada' });
+    if (!ROLES_MANDO.includes(req.usuario.rol) && !(await dentroDeAlcance(req.usuario, { seccionId: seccion.rows[0].id }))) {
+      return res.status(403).json({ ok: false, error: 'Esa sección no está en tu territorio asignado.' });
+    }
+    if (usuarioId && !(await usuarioEsDeMiCampana(usuarioId, req.usuario.campana_id))) {
+      return res.status(400).json({ ok: false, error: 'Esa persona no pertenece a tu campaña.' });
+    }
+    const r = await query(
+      'UPDATE casillas SET representante_general_id=$1 WHERE campana_id=$2 AND seccion_id=$3',
+      [usuarioId, req.usuario.campana_id, seccion.rows[0].id]
+    );
+    let total = null;
+    if (usuarioId) {
+      const t = await query('SELECT COUNT(*)::int AS n FROM casillas WHERE campana_id=$1 AND representante_general_id=$2', [req.usuario.campana_id, usuarioId]);
+      total = t.rows[0].n;
+    }
+    res.json({
+      ok: true, data: { casillas_actualizadas: r.rowCount || 0, casillas_del_general: total },
+      aviso: total != null && total > MAXIMO_CASILLAS_POR_GENERAL
+        ? `Esta persona ya recorre ${total} casillas. La ley permite un representante general por cada 10 casillas urbanas o 5 rurales.`
+        : null,
+    });
+  } catch (e) {
+    console.error('Error asignando representante general:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo asignar' });
+  }
+});
+
+/**
  * 🆕 GET /api/dia-eleccion/jornada
  * Cómo va el día: cuántas casillas ya abrieron, cuáles faltan, y la
  * afluencia en los cortes de las 11:00, 14:00 y 17:00. Cada quien ve
@@ -539,13 +635,15 @@ router.get('/jornada', async (req, res) => {
   try {
     await asegurarTablasJornada();
     const params = [req.usuario.campana_id];
-    const filtro = await filtroAlcance(req.usuario, params, COLS_CASILLA);
+    const filtro = await filtroAlcance(req.usuario, params, colsCasilla());
     const casillasRes = await query(
-      `SELECT c.id, c.numero, c.abierta_en, c.cerrada_en, c.representante_id, c.suplente_id,
+      `SELECT c.id, c.numero, c.abierta_en, c.cerrada_en, c.representante_id, c.suplente_id, c.representante_general_id,
               s.numero AS seccion_numero, u.nombre AS representante_nombre, u.telefono AS representante_telefono,
+              ug.nombre AS general_nombre, ug.telefono AS general_telefono,
               CASE WHEN n.total > 0 THEN ROUND(COALESCE(s.lista_nominal, 0)::numeric / n.total)::int END AS personas_esperadas
        FROM casillas c JOIN secciones s ON s.id = c.seccion_id
        LEFT JOIN usuarios u ON u.id = c.representante_id
+       LEFT JOIN usuarios ug ON ug.id = c.representante_general_id
        LEFT JOIN (SELECT seccion_id, COUNT(*) AS total FROM casillas WHERE campana_id=$1 GROUP BY seccion_id) n ON n.seccion_id = c.seccion_id
        WHERE c.campana_id=$1 ${filtro}
        ORDER BY s.numero, c.numero`,
@@ -561,10 +659,12 @@ router.get('/jornada', async (req, res) => {
     const sinAbrir = casillas.filter((c) => !c.abierta_en).slice(0, 100).map((c) => ({
       id: c.id, seccion: c.seccion_numero, numero: c.numero,
       representante: c.representante_nombre || null, telefono: c.representante_telefono || null,
+      // 🆕 Si el de la casilla no contesta (o no hay), el general que la recorre.
+      general: c.general_nombre || null, telefono_general: c.general_telefono || null,
     }));
     // Tarjetas para avisar: solo las propias del representante, o todas
     // si son pocas (un coordinador con pocas casillas puede avisar por ellas).
-    const propias = casillas.filter((c) => c.representante_id === req.usuario.sub || c.suplente_id === req.usuario.sub);
+    const propias = casillas.filter((c) => [c.representante_id, c.suplente_id, c.representante_general_id].includes(req.usuario.sub));
     const paraAvisar = (propias.length > 0 ? propias : casillas.length <= 12 ? casillas : []).map((c) => ({
       id: c.id, seccion: c.seccion_numero, numero: c.numero, abierta_en: c.abierta_en, cerrada_en: c.cerrada_en,
       personas_esperadas: c.personas_esperadas,
@@ -1025,7 +1125,7 @@ router.get('/alertas-sin-reportar', async (req, res) => {
   const campanaId = req.usuario.campana_id;
   // 🔒 Coordinadores: solo casillas de su territorio o equipo.
   const paramsAlertas = [campanaId];
-  const filtroAlertas = await filtroAlcance(req.usuario, paramsAlertas, COLS_CASILLA);
+  const filtroAlertas = await filtroAlcance(req.usuario, paramsAlertas, colsCasilla());
   const casillas = await query(
     `SELECT c.id, s.numero as seccion_numero, c.numero as casilla_numero, u.nombre as representante_nombre, u.telefono
      FROM casillas c JOIN secciones s ON s.id=c.seccion_id
@@ -1125,7 +1225,7 @@ router.get('/avance-estructura', async (req, res) => {
 
   // 🔒 Coordinadores: solo su territorio o equipo (teléfonos de representantes).
   const paramsAvance = [campanaId];
-  const filtroAvance = await filtroAlcance(req.usuario, paramsAvance, COLS_CASILLA);
+  const filtroAvance = await filtroAlcance(req.usuario, paramsAvance, colsCasilla());
   const casillas = await query(
     `SELECT c.id, s.numero as seccion_numero, c.numero as casilla_letra,
             u.nombre as representante_nombre, u.telefono as representante_telefono,
