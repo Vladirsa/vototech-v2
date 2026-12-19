@@ -5,7 +5,7 @@ import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import Anthropic from '@anthropic-ai/sdk';
 import { query } from '../db/pool.js';
-import { calcularSeccion, cargarEstrategia } from '../lib/numeroParaGanar.js';
+import { calcularSeccion, cargarEstrategia, factorDeParticipacion, FACTOR_CUMPLIMIENTO } from '../lib/numeroParaGanar.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
 
 const router = Router();
@@ -110,13 +110,14 @@ router.get('/estadisticas', async (req, res) => {
     let votosPorPartido = {}, totalVotosGeneral = 0;
     let distribucion = { arrasador: 0, comodo: 0, cerrado: 0, empate: 0 }; // margen de victoria por sección
     let participacionPorSeccion = [];
+    const porSeccionVotos = {}; // votos por sección y partido (se reutiliza abajo en la proyección)
 
     if (anio && seccionIds.length > 0) {
       const hist = await query(
         `SELECT seccion_id, partido, votos FROM resultados_historicos WHERE tipo_eleccion=$1 AND anio=$2 AND seccion_id = ANY($3)`,
         [campana.tipo_eleccion, anio, seccionIds]
       );
-      const porSeccion = {};
+      const porSeccion = porSeccionVotos;
       hist.rows.forEach((r) => {
         votosPorPartido[r.partido] = (votosPorPartido[r.partido] || 0) + r.votos;
         totalVotosGeneral += r.votos;
@@ -150,33 +151,41 @@ router.get('/estadisticas', async (req, res) => {
       [campanaId]
     );
 
-    // 📊 COMPARACIÓN 2024 → PROYECCIÓN 2027: toma el resultado histórico
-    // real y le suma/resta lo que tus promovidos actuales representan,
-    // para estimar hacia dónde va cada partido si la tendencia se sostiene.
-    const CONVERSION = 0.65;
-    const promosPorPartidoClasif = await query(
-      `SELECT partido, clasificacion, COUNT(*) as total FROM promovidos
-       WHERE campana_id=$1 AND partido IS NOT NULL GROUP BY partido, clasificacion`,
+    // 📊 PROYECCIÓN POR PARTIDO.
+    // 🔧 REHECHO (auditoría AUD-2026-12-01): antes sumaba promovidos
+    // "base" y "persuadibles" (clasificación que ya no existe) ENCIMA
+    // del voto histórico, contando dos veces a la misma gente. Ahora:
+    //  - La proyección de cada partido es su voto histórico ajustado a
+    //    la participación esperada (si se configuró). Nada más.
+    //  - Los comprometidos del candidato se reportan APARTE, como
+    //    "votos asegurados" (cada 100 comprometidos = 65 votos), para
+    //    compararlos contra lo que necesita, sin sumarlos al histórico.
+    const estrategiaProy = await cargarEstrategia(campanaId);
+    const lnConDatos = seccionesRes.rows.filter((s) => porSeccionVotos[s.id] && s.lista_nominal > 0);
+    const participacionProy = factorDeParticipacion({
+      totalVotosReferencia: lnConDatos.reduce((a, s) => a + Object.values(porSeccionVotos[s.id]).reduce((x, y) => x + y, 0), 0),
+      listaNominalTotal: lnConDatos.reduce((a, s) => a + s.lista_nominal, 0),
+      participacionEsperadaPct: estrategiaProy.participacionEsperadaPct,
+    });
+    const proyeccion2027 = {};
+    Object.entries(votosPorPartido).forEach(([p, v]) => { proyeccion2027[p] = Math.round(v * participacionProy.factor); });
+
+    const comprometidosRes = await query(
+      `SELECT COUNT(*)::int AS total FROM promovidos WHERE campana_id=$1 AND comprometido = true`,
       [campanaId]
     );
-    const gananciaPorPartido = {}; // votos estimados que cada partido suma por promovidos "base" propios
-    promosPorPartidoClasif.rows.forEach((r) => {
-      if (r.clasificacion === 'base') {
-        gananciaPorPartido[r.partido] = (gananciaPorPartido[r.partido] || 0) + parseInt(r.total) * CONVERSION;
-      }
-    });
-    // Los persuadibles capturados por TU partido cuentan como ganancia tuya
-    const persuadiblesPropios = promosPorPartidoClasif.rows
-      .filter((r) => r.clasificacion === 'persuadible' && r.partido === campana.partido)
-      .reduce((s, r) => s + parseInt(r.total), 0);
-
-    const proyeccion2027 = {};
-    Object.entries(votosPorPartido).forEach(([p, v]) => { proyeccion2027[p] = v; });
-    Object.entries(gananciaPorPartido).forEach(([p, ganancia]) => {
-      proyeccion2027[p] = (proyeccion2027[p] || 0) + ganancia;
-    });
-    if (campana.partido) {
-      proyeccion2027[campana.partido] = (proyeccion2027[campana.partido] || 0) + persuadiblesPropios * CONVERSION;
+    const comprometidosTotal = comprometidosRes.rows[0]?.total || 0;
+    const sumaBloque = (lista) => (lista || []).reduce((a, p) => a + (proyeccion2027[p] || 0), 0);
+    const votosBloqueCandidato = sumaBloque(estrategiaProy.partidos);
+    // Rival: su coalición si se configuró; si no, el partido de fuera con más votos.
+    let rivalNombre = null, votosBloqueRival = 0;
+    if (estrategiaProy.partidosRival) {
+      rivalNombre = estrategiaProy.partidosRival.join('+');
+      votosBloqueRival = sumaBloque(estrategiaProy.partidosRival);
+    } else {
+      Object.entries(proyeccion2027).forEach(([p, v]) => {
+        if (!estrategiaProy.partidos.includes(p) && v > votosBloqueRival) { votosBloqueRival = v; rivalNombre = p; }
+      });
     }
 
     res.json({
@@ -192,6 +201,20 @@ router.get('/estadisticas', async (req, res) => {
         promovidos_por_partido: Object.fromEntries(promosPartidoRes.rows.map((r) => [r.partido, parseInt(r.total)])),
         partido_campana: campana.partido,
         proyeccion_2027: proyeccion2027,
+        // 🆕 Cómo se calculó y cómo va el candidato contra su rival
+        proyeccion_supuestos: {
+          participacion_referencia_pct: participacionProy.participacionReferenciaPct ?? null,
+          participacion_esperada_pct: estrategiaProy.participacionEsperadaPct,
+          factor_cumplimiento: FACTOR_CUMPLIMIENTO,
+        },
+        candidato: {
+          partidos: estrategiaProy.partidos,
+          votos_historicos_esperados: votosBloqueCandidato,
+          comprometidos: comprometidosTotal,
+          votos_asegurados: Math.round(comprometidosTotal * FACTOR_CUMPLIMIENTO),
+          rival: rivalNombre,
+          votos_rival_esperados: votosBloqueRival,
+        },
       },
     });
   } catch (e) {

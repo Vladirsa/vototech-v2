@@ -25,6 +25,36 @@ router.use(requiereAuth);
  * días, más urgente se vuelve cerrar el déficit en las secciones
  * críticas (el ritmo diario necesario sube).
  */
+/**
+ * 🆕 Votos totales y lista nominal de TODO el territorio de la campaña
+ * en una elección. Sirve para sacar el factor de participación (el
+ * mismo que usa la lista de Priorización) desde la ficha de una sección.
+ */
+async function totalesDelTerritorio(campana, estadoId, tipoEleccion, anio) {
+  const estado = parseInt(estadoId, 10);
+  const params = [tipoEleccion, anio];
+  let filtro = '';
+  if (campana.territorio_tipo === 'municipio' && campana.territorio_id) {
+    filtro = `AND s.municipio_id = (SELECT id FROM municipios WHERE estado_id=${estado} AND clave_ine=$3)`; params.push(campana.territorio_id);
+  } else if (campana.territorio_tipo === 'distrito_local' && campana.territorio_id) {
+    filtro = 'AND s.distrito_local = $3'; params.push(campana.territorio_id);
+  } else if (campana.territorio_tipo === 'distrito_federal' && campana.territorio_id) {
+    filtro = 'AND s.distrito_federal = $3'; params.push(campana.territorio_id);
+  } else if (campana.territorio_tipo === 'seccion' && campana.territorio_id) {
+    filtro = 'AND s.numero = $3'; params.push(campana.territorio_id);
+  }
+  const r = await query(
+    `SELECT COALESCE(SUM(t.votos), 0)::bigint AS votos, COALESCE(SUM(t.ln), 0)::bigint AS ln FROM (
+       SELECT s.id, MAX(s.lista_nominal) AS ln, SUM(r.votos) AS votos
+       FROM resultados_historicos r JOIN secciones s ON s.id = r.seccion_id
+       WHERE r.tipo_eleccion = $1 AND r.anio = $2 AND s.estado_id = ${estado} ${filtro}
+       GROUP BY s.id HAVING MAX(s.lista_nominal) > 0
+     ) t`,
+    params
+  );
+  return { votos: Number(r.rows[0]?.votos || 0), listaNominal: Number(r.rows[0]?.ln || 0) };
+}
+
 const manejarPriorizacion = async (req, res) => {
   const campanaId = req.usuario.campana_id;
   const diasParam = parseInt(req.query.dias) || null;
@@ -475,7 +505,7 @@ router.get('/seccion/:numero', async (req, res) => {
     // (elecciones de Ayuntamiento/Presidencia de Comunidad, donde solo
     // hay UN municipio en juego y "distrito" no organiza nada real).
     await asegurarColumnasEstrategia();
-    const campanaRes = await query('SELECT partido, tipo_eleccion, territorio_tipo, fecha_eleccion, coalicion, colchon_pct FROM campanas WHERE id=$1', [campanaId]);
+    const campanaRes = await query('SELECT partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion, coalicion, colchon_pct FROM campanas WHERE id=$1', [campanaId]);
     const campana = campanaRes.rows[0];
     // 🆕 El mapa puede pedir otra elección (ej. Gobernador 2023) con ?tipo=; si no, la de la campaña.
     const tipoVer = /^[a-z_]{2,30}$/.test(String(req.query.tipo || '')) ? String(req.query.tipo) : campana.tipo_eleccion;
@@ -640,12 +670,24 @@ router.get('/seccion/:numero', async (req, res) => {
     // votos recuperables, igual que en el Motor de Priorización general.
     // 🔧 REHECHO — ahora usa el mismo "número para ganar" que la
     // Priorización: contra el rival más fuerte, sumando la coalición y
-    // sin contar dos veces a los promovidos. (Aquí no se aplica el
-    // ajuste de participación esperada, que se calcula a nivel de todo
-    // el territorio en la Priorización.)
+    // sin contar dos veces a los promovidos.
+    // 🆕 También aplica el ajuste de participación esperada, con el
+    // mismo factor de todo el territorio que usa la Priorización, para
+    // que la ficha y la lista den el mismo número. Solo se ajusta
+    // cuando se está viendo la elección de la campaña; si el mapa pide
+    // otra elección (ej. Gobernador), se muestra sin ajuste.
     const estrategia = await cargarEstrategia(campanaId);
+    let participacionFicha = { factor: 1, participacionReferenciaPct: null, ajustado: false };
+    if (anio && tipoVer === campana.tipo_eleccion && estrategia.participacionEsperadaPct != null) {
+      const totales = await totalesDelTerritorio(campana, req.usuario.estado_id, tipoVer, anio);
+      participacionFicha = factorDeParticipacion({
+        totalVotosReferencia: totales.votos, listaNominalTotal: totales.listaNominal,
+        participacionEsperadaPct: estrategia.participacionEsperadaPct,
+      });
+    }
     const calc = calcularSeccion({
       votos, listaNominal: seccion.lista_nominal || 0, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival,
+      factorParticipacion: participacionFicha.factor,
       colchonPct: estrategia.colchonPct, comprometidos: promos.si_va,
     });
     const votosPartido = calc.votos_propios;
@@ -685,6 +727,13 @@ router.get('/seccion/:numero', async (req, res) => {
         total_promovidos: promos.si_va + promos.no_va + promos.sin_definir,
         deficit_votos: Math.round(deficit),
         promovidos_necesarios: promovidosNecesarios,
+        // 🆕 Mismos datos que la lista de Priorización
+        numero_para_ganar: calc.numero_para_ganar,
+        meta_promovidos: calc.meta_promovidos,
+        votos_asegurados: calc.votos_asegurados,
+        rival_principal: calc.rival_principal,
+        participacion_ajustada: participacionFicha.ajustado,
+        participacion_esperada_pct: participacionFicha.ajustado ? estrategia.participacionEsperadaPct : null,
         ritmo_diario: diasRestantes ? +(promovidosNecesarios / diasRestantes).toFixed(1) : null,
         necesidades_declaradas: conteoNecesidades,
         situaciones_graves: situacionesRes.rows,
