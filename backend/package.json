@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "test": "node --test \"src/lib/*.test.js\"",
     "seed": "node seed.js",
     "seed:demo": "node seed-demo.js"
   },
