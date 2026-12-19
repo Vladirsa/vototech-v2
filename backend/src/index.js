@@ -6,6 +6,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -94,6 +95,11 @@ if (process.env.SENTRY_DSN) {
 app.set('trust proxy', 1);
 
 app.use(helmet());
+
+// 🆕 VELOCIDAD — las respuestas se mandan comprimidas (un mapa o una
+// lista larga viaja 4 a 5 veces más ligera). Clave con internet lento.
+// No se comprime lo que ya viene comprimido (fotos, PDF) ni lo muy chico.
+app.use(compression({ threshold: 1024 }));
 
 function origenPermitido(origin) {
   return (
