@@ -66,5 +66,24 @@ export async function enlaceParaVer(valorGuardado, segundos = 1800) {
   return error ? null : data.signedUrl;
 }
 
+/**
+ * 🆕 Borra un archivo de la carpeta privada. Regresa true si quedó
+ * borrado (o si no había nada que borrar), false si no se pudo.
+ * Los archivos viejos con URL pública no se pueden borrar desde aquí.
+ */
+export async function borrarPrivado(valorGuardado) {
+  if (!valorGuardado) return true;
+  if (!valorGuardado.startsWith(PREFIJO)) return false;
+  const supabase = cliente();
+  if (!supabase) return false;
+  try {
+    const { error } = await supabase.storage.from(BUCKET).remove([valorGuardado.slice(PREFIJO.length)]);
+    return !error;
+  } catch (e) {
+    console.error('Error borrando archivo privado:', e.message);
+    return false;
+  }
+}
+
 /** Tipos de archivo permitidos para documentos: fotos y PDF. */
 export const TIPOS_DOCUMENTO_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
