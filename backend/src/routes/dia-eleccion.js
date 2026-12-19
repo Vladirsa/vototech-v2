@@ -6,7 +6,8 @@ import { z } from 'zod';
 import PDFDocument from 'pdfkit';
 import { query } from '../db/pool.js';
 import { cargarEstrategia } from '../lib/numeroParaGanar.js';
-import { resumirConteo } from '../lib/conteoRapido.js';
+import { resumirConteo, estimarFinal, votosDelBloque, partidosDeClave, combinacionesDeCoalicion, CLAVES_SIN_CANDIDATO } from '../lib/conteoRapido.js';
+import { filtroTerritorioSql, CLAVES_NO_PARTIDO } from '../lib/territorio.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
@@ -670,6 +671,121 @@ router.post('/resultados', async (req, res) => {
 });
 
 /**
+ * 🆕 Junta lo que necesita la estimación del resultado final:
+ * secciones con TODAS sus casillas reportadas, y el histórico del
+ * territorio de la campaña en la elección de referencia.
+ */
+async function estimarDesdeLaBase({ campanaId, estadoId, resultados, partidos, partidosRival }) {
+  if (!partidosRival?.length) return { disponible: false, motivo: 'Todavía no hay un rival identificado.', secciones_usadas: 0 };
+  const estado = parseInt(estadoId, 10);
+  const campanaRes = await query('SELECT tipo_eleccion, territorio_tipo, territorio_id FROM campanas WHERE id=$1', [campanaId]);
+  const campana = campanaRes.rows[0];
+  if (!campana) return null;
+
+  const anioRes = await query(
+    `SELECT MAX(rh.anio) AS anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${estado}`,
+    [campana.tipo_eleccion]
+  );
+  const anio = anioRes.rows[0]?.anio;
+  if (!anio) return { disponible: false, motivo: 'No hay resultados anteriores cargados para este tipo de elección.', secciones_usadas: 0 };
+
+  const params = [campana.tipo_eleccion, anio];
+  const filtro = filtroTerritorioSql(campana, estado, params);
+  const [historicoRes, casillasRes] = await Promise.all([
+    query(
+      `SELECT s.id AS seccion_id, r.partido, r.votos FROM resultados_historicos r JOIN secciones s ON s.id = r.seccion_id
+       WHERE r.tipo_eleccion=$1 AND r.anio=$2 AND s.estado_id=${estado} ${filtro}`, params),
+    query('SELECT seccion_id, COUNT(*)::int AS total FROM casillas WHERE campana_id=$1 GROUP BY seccion_id', [campanaId]),
+  ]);
+
+  // Histórico por sección: candidatura, rival y total válido.
+  const mios = new Set(partidos), suyos = new Set(partidosRival);
+  const hist = new Map();
+  for (const f of historicoRes.rows) {
+    const p = String(f.partido).toLowerCase();
+    if (CLAVES_NO_PARTIDO.includes(p)) continue;
+    if (!hist.has(f.seccion_id)) hist.set(f.seccion_id, { ha: 0, hr: 0, ht: 0 });
+    const h = hist.get(f.seccion_id);
+    const partes = partidosDeClave(p);
+    if (partes.length && partes.every((x) => mios.has(x))) h.ha += f.votos;
+    else if (partes.length && partes.every((x) => suyos.has(x))) h.hr += f.votos;
+    h.ht += f.votos;
+  }
+  const historico = { a: 0, r: 0, t: 0 };
+  for (const h of hist.values()) { if (h.ht > 0) { historico.a += h.ha; historico.r += h.hr; historico.t += h.ht; } }
+
+  // Hoy, por sección.
+  const esperadas = new Map(casillasRes.rows.map((c) => [c.seccion_id, c.total]));
+  const hoy = new Map();
+  for (const c of resultados) {
+    if (!hoy.has(c.seccion_id)) hoy.set(c.seccion_id, { a: 0, r: 0, t: 0, casillas: 0 });
+    const x = hoy.get(c.seccion_id);
+    x.casillas++;
+    x.a += votosDelBloque(c.votos, partidos);
+    x.r += votosDelBloque(c.votos, partidosRival);
+    for (const [clave, v] of Object.entries(c.votos || {})) if (!CLAVES_SIN_CANDIDATO.includes(clave)) x.t += Number(v) || 0;
+  }
+  const completas = [];
+  for (const [seccionId, x] of hoy) {
+    const esperadasAqui = esperadas.get(seccionId) || 0;
+    const h = hist.get(seccionId);
+    if (esperadasAqui > 0 && x.casillas >= esperadasAqui && h) completas.push({ a: x.a, r: x.r, t: x.t, ha: h.ha, hr: h.hr, ht: h.ht });
+  }
+  return { ...estimarFinal({ secciones: completas, historico, seccionesTerritorio: hist.size }), anio_referencia: anio };
+}
+
+/**
+ * 🆕 GET /api/dia-eleccion/claves-acta
+ * Qué casillas debe tener el formulario de captura del acta de ESTA
+ * campaña: sus partidos (incluidos los locales del estado, tomados de
+ * la elección de referencia), las combinaciones de coalición y los
+ * dos renglones extra. Lo puede leer cualquier usuario de la campaña.
+ */
+const PARTIDOS_BASE = ['morena', 'pan', 'pri', 'prd', 'mc', 'pvem', 'pt'];
+router.get('/claves-acta', async (req, res) => {
+  const campanaId = req.usuario.campana_id;
+  try {
+    const estado = parseInt(req.usuario.estado_id, 10);
+    const [estrategia, campanaRes] = await Promise.all([
+      cargarEstrategia(campanaId),
+      query('SELECT tipo_eleccion, territorio_tipo, territorio_id FROM campanas WHERE id=$1', [campanaId]),
+    ]);
+    const campana = campanaRes.rows[0] || {};
+    const esPartido = (p) => /^[a-z]{2,12}$/.test(p) && !CLAVES_NO_PARTIDO.includes(p) && p !== 'independiente';
+
+    // Partidos que compitieron aquí la vez pasada, del más al menos votado.
+    let delHistorico = [];
+    try {
+      const anioRes = await query(
+        `SELECT MAX(rh.anio) AS anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${estado}`,
+        [campana.tipo_eleccion]
+      );
+      if (anioRes.rows[0]?.anio) {
+        const params = [campana.tipo_eleccion, anioRes.rows[0].anio];
+        const filtro = filtroTerritorioSql(campana, estado, params);
+        const r = await query(
+          `SELECT lower(r.partido) AS partido, SUM(r.votos)::bigint AS votos FROM resultados_historicos r JOIN secciones s ON s.id=r.seccion_id
+           WHERE r.tipo_eleccion=$1 AND r.anio=$2 AND s.estado_id=${estado} ${filtro}
+           GROUP BY lower(r.partido) HAVING SUM(r.votos) > 0 ORDER BY 2 DESC LIMIT 30`, params);
+        delHistorico = r.rows.map((f) => f.partido).filter(esPartido);
+      }
+    } catch (e) { console.error('claves-acta: no se pudo leer el histórico:', e.message); }
+
+    const rival = estrategia.partidosRival || [];
+    const propios = estrategia.partidos.filter(esPartido);
+    const partidos = [...new Set([...propios, ...rival.filter(esPartido), ...(delHistorico.length ? delHistorico : PARTIDOS_BASE)])].slice(0, 20);
+    const combos = [
+      ...(propios.length > 1 ? combinacionesDeCoalicion(propios) : []),
+      ...(rival.length > 1 ? combinacionesDeCoalicion(rival) : []),
+    ];
+    res.json({ ok: true, data: { partidos, combos, extras: ['independiente', 'no_registrados'] } });
+  } catch (e) {
+    console.error('Error en claves-acta:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar el formato del acta' });
+  }
+});
+
+/**
  * GET /api/dia-eleccion/conteo-rapido
  * Suma en vivo de todo lo capturado hasta ahora, con el % de
  * casillas ya reportadas — tu propio "conteo rápido" antes del oficial.
@@ -679,7 +795,7 @@ router.get('/conteo-rapido', async (req, res) => {
   // pantalla ya lo ocultaba a los demás, pero el servidor lo entregaba).
   if (!ROLES_MANDO.includes(req.usuario.rol)) return res.json({ ok: true, data: null });
   const campanaId = req.usuario.campana_id;
-  const resultados = await query(`SELECT votos, nulos, lista_nominal, capturado_en FROM resultados_casilla WHERE campana_id=$1`, [campanaId]);
+  const resultados = await query(`SELECT seccion_id, votos, nulos, lista_nominal, capturado_en FROM resultados_casilla WHERE campana_id=$1`, [campanaId]);
   const totalCasillasRes = await query(`SELECT COUNT(*) as total FROM casillas WHERE campana_id=$1`, [campanaId]);
 
   // 🔧 REHECHO (auditoría AUD-2026-12-01): antes sumaba partido por
@@ -728,9 +844,25 @@ router.get('/conteo-rapido', async (req, res) => {
     }
   }
 
+  // 🆕 ESTIMACIÓN DEL RESULTADO FINAL — compara cada sección ya
+  // completa contra lo que esa sección votó en la elección de
+  // referencia (ver lib/conteoRapido.js). Si algo falla aquí, el conteo
+  // se entrega igual, solo sin estimación.
+  let estimacion = null;
+  try {
+    estimacion = await estimarDesdeLaBase({
+      campanaId, estadoId: req.usuario.estado_id, resultados: resultados.rows,
+      partidos: estrategia.partidos,
+      partidosRival: estrategia.partidosRival?.length ? estrategia.partidosRival : partidosDeClave(resumen.candidato.rival),
+    });
+  } catch (e) {
+    console.error('No se pudo calcular la estimación del conteo:', e.message);
+  }
+
   res.json({
     ok: true,
     data: {
+      estimacion,
       casillas_reportadas: resultados.rows.length,
       casillas_esperadas: totalCasillasEsperadas,
       porcentaje_reportado: porcentajeReportado,
