@@ -10,7 +10,20 @@ import { repararListaNominal, cargarResultadosHistoricosGenerico } from '../../s
 import { importarCallesInegi } from '../../import-calles-inegi.js';
 import { listarRespaldos, generarLinkDescarga, ejecutarRestauracion } from '../lib/respaldoAutomatico.js';
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+// 40 MB: alcanza para archivos NACIONALES (las 32 entidades en un solo CSV).
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 40 * 1024 * 1024 } });
+
+/**
+ * 🆕 Mapa sección → id. Si el CSV trae la columna "entidad" (archivo
+ * nacional), se reparte cada fila a su estado y se ignora el estado
+ * elegido en pantalla; si no, todo va al estado elegido.
+ */
+async function mapaDeSecciones(estadoId, nacional) {
+  const r = nacional
+    ? await query('SELECT id, estado_id, numero FROM secciones')
+    : await query('SELECT id, estado_id, numero FROM secciones WHERE estado_id=$1', [estadoId]);
+  return new Map(r.rows.map((x) => [`${x.estado_id}|${x.numero}`, x.id]));
+}
 
 const router = Router();
 router.use(requiereSuperAdmin); // TODO en este archivo requiere la clave secreta
@@ -367,6 +380,7 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
   const idxPartido = encabezado.indexOf('partido');
   const idxVotos = encabezado.indexOf('votos');
   const idxListaNominal = encabezado.indexOf('lista_nominal');
+  const idxEntidad = encabezado.indexOf('entidad');
 
   if (idxSeccion === -1 || idxPartido === -1 || idxVotos === -1) {
     return res.status(400).json({ ok: false, error: 'El CSV debe tener las columnas: seccion,partido,votos (lista_nominal es opcional)' });
@@ -377,9 +391,7 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
   // la página se quedaba "subiendo" sin terminar. Ahora: 1 consulta para
   // traer todas las secciones del estado, y se guardan de mil en mil
   // filas. El mismo archivo tarda segundos.
-  const mapaSecciones = new Map(
-    (await query('SELECT id, numero FROM secciones WHERE estado_id=$1', [estado_id])).rows.map((r) => [r.numero, r.id])
-  );
+  const mapaSecciones = await mapaDeSecciones(estado_id, idxEntidad !== -1);
   const filas = []; const listas = new Map();
   let errores = 0;
   for (const linea of lineas.slice(1)) {
@@ -387,7 +399,8 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
     const numeroSeccion = parseInt(cols[idxSeccion]);
     const partido = cols[idxPartido]?.toLowerCase().slice(0, 20);
     const votos = parseInt(cols[idxVotos]);
-    const seccionId = mapaSecciones.get(numeroSeccion);
+    const ent = idxEntidad !== -1 ? parseInt(cols[idxEntidad]) : estado_id;
+    const seccionId = mapaSecciones.get(`${ent}|${numeroSeccion}`);
     if (isNaN(numeroSeccion) || !partido || isNaN(votos) || !seccionId) { errores++; continue; }
     filas.push([seccionId, partido, votos]);
     if (idxListaNominal !== -1 && cols[idxListaNominal]) {
@@ -426,7 +439,7 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
 
   res.json({
     ok: true,
-    mensaje: `✅ ${cargadas} filas cargadas, ${seccionesActualizadas} secciones con lista nominal actualizada, ${errores} filas con error.`,
+    mensaje: `✅ ${cargadas} filas cargadas, ${seccionesActualizadas} secciones con lista nominal actualizada, ${errores} filas ${idxEntidad !== -1 ? 'de secciones que aún no existen en el sistema (estados sin cartografía cargada)' : 'con error'}.`,
   });
 });
 
@@ -455,19 +468,19 @@ router.post('/subir-demografia', upload.single('archivo'), async (req, res) => {
     const lineas = req.file.buffer.toString('utf-8').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim());
     const encabezado = lineas[0].toLowerCase().split(',').map((c) => c.trim());
     const idxSeccion = encabezado.indexOf('seccion');
+    const idxEntidad = encabezado.indexOf('entidad');
     if (idxSeccion === -1) return res.status(400).json({ ok: false, error: 'El CSV debe tener la columna "seccion"' });
-    const campos = encabezado.map((c, i) => (i !== idxSeccion && /^[a-z][a-z0-9_]{0,39}$/.test(c) ? c : null));
+    const campos = encabezado.map((c, i) => (i !== idxSeccion && i !== idxEntidad && /^[a-z][a-z0-9_]{0,39}$/.test(c) ? c : null));
     if (campos.filter(Boolean).length === 0) return res.status(400).json({ ok: false, error: 'El CSV no trae columnas de datos' });
     if (campos.filter(Boolean).length > 80) return res.status(400).json({ ok: false, error: 'Máximo 80 columnas de datos' });
 
     await asegurarTablaDemografia();
-    const mapaSecciones = new Map(
-      (await query('SELECT id, numero FROM secciones WHERE estado_id=$1', [estado_id])).rows.map((r) => [r.numero, r.id])
-    );
+    const mapaSecciones = await mapaDeSecciones(estado_id, idxEntidad !== -1);
     const porSeccion = new Map(); let errores = 0;
     for (const linea of lineas.slice(1)) {
       const cols = linea.split(',').map((c) => c.trim());
-      const sid = mapaSecciones.get(parseInt(cols[idxSeccion]));
+      const ent = idxEntidad !== -1 ? parseInt(cols[idxEntidad]) : estado_id;
+      const sid = mapaSecciones.get(`${ent}|${parseInt(cols[idxSeccion])}`);
       if (!sid) { errores++; continue; }
       const datos = porSeccion.get(sid) || {};
       campos.forEach((c, i) => {
@@ -487,7 +500,7 @@ router.post('/subir-demografia', upload.single('archivo'), async (req, res) => {
         [b, b.map((id) => JSON.stringify(porSeccion.get(id)))]
       );
     }
-    res.json({ ok: true, mensaje: `✅ Perfil demográfico cargado en ${ids.length} secciones (${campos.filter(Boolean).length} datos por sección). ${errores} filas sin sección válida.` });
+    res.json({ ok: true, mensaje: `✅ Perfil demográfico cargado en ${ids.length} secciones (${campos.filter(Boolean).length} datos por sección). ${errores} filas ${idxEntidad !== -1 ? 'de secciones de estados sin cartografía cargada' : 'sin sección válida'}.` });
   } catch (e) {
     console.error('Error cargando demografía:', e);
     res.status(500).json({ ok: false, error: 'Error al cargar el archivo de demografía' });

@@ -694,4 +694,160 @@ router.get('/municipio/:claveIne', async (req, res) => {
   }
 });
 
+// ════════════════════════════════════════════════════════════════════
+// 🆕 COMPETENCIA HISTÓRICA — clasifica cada sección con TODAS las
+// elecciones cargadas para el estado (ej. Edomex: Gobernador 2023 +
+// Ayuntamiento, Dip. local, Dip. federal, Senado y Presidencia 2024).
+//   · Bastión: el mismo partido fue el más votado en todas, margen ≥ 15 pts
+//   · Ventaja: el mismo partido en todas, margen de 5 a 15 pts
+//   · Disputa: el más votado cambió, o el margen promedio es < 5 pts
+// Se comparan PARTIDOS (no coaliciones). Datos agregados, nunca personales.
+// ════════════════════════════════════════════════════════════════════
+const ORDEN_TIPO = { gobernador: 1, presidencial: 2, senador: 3, dip_federal: 4, dip_local: 5, ayuntamiento: 6, pres_comunidad: 7 };
+const ETIQUETA_TIPO = { gobernador: 'Gobernador', presidencial: 'Presidencia', senador: 'Senado', dip_federal: 'Dip. federal', dip_local: 'Dip. local', ayuntamiento: 'Ayuntamiento', pres_comunidad: 'Pdte. comunidad' };
+const cacheCompetencia = new Map(); // estado → { hasta, valor }
+
+function clasificar(elecciones) {
+  if (!elecciones.length) return null;
+  const ganadores = elecciones.map((e) => e.ganador);
+  const conteo = {};
+  ganadores.forEach((g) => { conteo[g] = (conteo[g] || 0) + 1; });
+  const ganador = Object.entries(conteo).sort((a, b) => b[1] - a[1])[0][0];
+  const margen = elecciones.reduce((s, e) => s + e.margen, 0) / elecciones.length;
+  const cambios = new Set(ganadores).size > 1;
+  const tipo = cambios || margen < 5 ? 'disputa' : margen >= 15 ? 'bastion' : 'ventaja';
+  return { tipo, ganador, margen: Math.round(margen * 10) / 10, cambios, secuencia: [...new Set(ganadores)] };
+}
+
+async function competenciaDelEstado(estadoId) {
+  const guardado = cacheCompetencia.get(estadoId);
+  if (guardado && guardado.hasta > Date.now()) return guardado.valor;
+  const r = await query(
+    `WITH t AS (
+       SELECT r.seccion_id, r.tipo_eleccion, r.anio, r.partido, r.votos,
+              SUM(r.votos) OVER w AS total,
+              ROW_NUMBER() OVER (PARTITION BY r.seccion_id, r.tipo_eleccion, r.anio ORDER BY r.votos DESC, r.partido) AS rn
+       FROM resultados_historicos r JOIN secciones s ON s.id = r.seccion_id
+       WHERE s.estado_id = $1
+       WINDOW w AS (PARTITION BY r.seccion_id, r.tipo_eleccion, r.anio)
+     )
+     SELECT s.numero AS seccion, m.clave_ine AS municipio, s.lista_nominal, t.tipo_eleccion, t.anio,
+            MAX(CASE WHEN t.rn = 1 THEN t.partido END) AS ganador,
+            MAX(CASE WHEN t.rn = 1 THEN t.votos END) AS v1,
+            COALESCE(MAX(CASE WHEN t.rn = 2 THEN t.votos END), 0) AS v2,
+            MAX(t.total) AS total
+     FROM t JOIN secciones s ON s.id = t.seccion_id JOIN municipios m ON m.id = s.municipio_id
+     WHERE t.rn <= 2
+     GROUP BY s.numero, m.clave_ine, s.lista_nominal, t.tipo_eleccion, t.anio`,
+    [estadoId]
+  );
+  const porSeccion = {}; const elecciones = new Map();
+  for (const f of r.rows) {
+    const total = Number(f.total) || 0;
+    if (!total) continue;
+    const llave = `${f.tipo_eleccion}|${f.anio}`;
+    elecciones.set(llave, { tipo: f.tipo_eleccion, anio: Number(f.anio), etiqueta: `${ETIQUETA_TIPO[f.tipo_eleccion] || f.tipo_eleccion} ${f.anio}` });
+    const s = porSeccion[f.seccion] || (porSeccion[f.seccion] = { municipio: f.municipio, ln: f.lista_nominal || 0, elecciones: [] });
+    s.elecciones.push({ llave, ganador: f.ganador, margen: ((Number(f.v1) - Number(f.v2)) / total) * 100, total });
+  }
+  const ordenElecciones = [...elecciones.values()].sort((a, b) => a.anio - b.anio || (ORDEN_TIPO[a.tipo] || 9) - (ORDEN_TIPO[b.tipo] || 9));
+  const posicion = new Map(ordenElecciones.map((e, i) => [`${e.tipo}|${e.anio}`, i]));
+  for (const s of Object.values(porSeccion)) {
+    s.elecciones.sort((a, b) => posicion.get(a.llave) - posicion.get(b.llave));
+    Object.assign(s, clasificar(s.elecciones));
+    s.participacion = s.ln > 0 ? Math.round((s.elecciones.reduce((x, e) => x + e.total, 0) / s.elecciones.length / s.ln) * 100) : null;
+  }
+  const valor = { elecciones: ordenElecciones, porSeccion };
+  if (cacheCompetencia.size > 40) cacheCompetencia.clear();
+  cacheCompetencia.set(estadoId, { hasta: Date.now() + 10 * 60 * 1000, valor });
+  return valor;
+}
+
+/**
+ * GET /api/priorizacion/competencia
+ * Clasificación de TODAS las secciones del estado de la campaña (para
+ * colorear el mapa en modo "Competencia" y la ficha de sección).
+ */
+router.get('/competencia', async (req, res) => {
+  try {
+    const { elecciones, porSeccion } = await competenciaDelEstado(req.usuario.estado_id);
+    const data = {};
+    for (const [sec, s] of Object.entries(porSeccion)) {
+      data[sec] = { t: s.tipo, g: s.ganador, m: s.margen, s: s.secuencia, n: s.elecciones.length };
+    }
+    res.json({ ok: true, elecciones: elecciones.map((e) => e.etiqueta), data });
+  } catch (e) {
+    console.error('Error en competencia histórica:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo calcular la competencia histórica' });
+  }
+});
+
+/**
+ * GET /api/priorizacion/diagnostico/:claveMunicipio
+ * Todo lo que necesita el "Diagnóstico electoral" descargable de un
+ * municipio: resultados por elección, clasificación de secciones,
+ * 20 secciones prioritarias y perfil de la población.
+ */
+router.get('/diagnostico/:claveMunicipio', async (req, res) => {
+  const clave = parseInt(req.params.claveMunicipio, 10);
+  if (!Number.isInteger(clave)) return res.status(400).json({ ok: false, error: 'Municipio inválido' });
+  const estadoId = req.usuario.estado_id;
+  try {
+    const mun = await query('SELECT m.id, m.nombre, e.nombre AS estado FROM municipios m JOIN estados e ON e.id = m.estado_id WHERE m.estado_id=$1 AND m.clave_ine=$2', [estadoId, clave]);
+    if (!mun.rows[0]) return res.status(404).json({ ok: false, error: 'Municipio no encontrado' });
+    const { elecciones, porSeccion } = await competenciaDelEstado(estadoId);
+    const secciones = Object.entries(porSeccion).filter(([, s]) => Number(s.municipio) === clave);
+    const lnTotal = (await query('SELECT COALESCE(SUM(lista_nominal),0) AS ln, COUNT(*) AS n FROM secciones WHERE municipio_id=$1', [mun.rows[0].id])).rows[0];
+
+    const votos = await query(
+      `SELECT r.tipo_eleccion, r.anio, r.partido, SUM(r.votos)::int AS votos
+       FROM resultados_historicos r JOIN secciones s ON s.id = r.seccion_id
+       WHERE s.municipio_id = $1 GROUP BY 1, 2, 3`,
+      [mun.rows[0].id]
+    );
+    const ln = Number(lnTotal.ln) || 0;
+    const porEleccion = elecciones.map((e) => {
+      const filas = votos.rows.filter((v) => v.tipo_eleccion === e.tipo && Number(v.anio) === e.anio);
+      const v = {}; filas.forEach((f) => { v[f.partido] = f.votos; });
+      const total = Object.values(v).reduce((a, b) => a + b, 0);
+      return { ...e, votos: v, total, participacion: ln > 0 && total > 0 ? Math.round((total / ln) * 1000) / 10 : null };
+    }).filter((e) => e.total > 0);
+
+    const resumen = { bastion: { n: 0, ln: 0 }, ventaja: { n: 0, ln: 0 }, disputa: { n: 0, ln: 0 } };
+    const ganadoresConteo = {};
+    secciones.forEach(([, s]) => { resumen[s.tipo].n++; resumen[s.tipo].ln += s.ln; ganadoresConteo[s.ganador] = (ganadoresConteo[s.ganador] || 0) + 1; });
+    const prioritarias = secciones
+      .filter(([, s]) => s.tipo === 'disputa')
+      .map(([sec, s]) => ({ seccion: Number(sec), ln: s.ln, margen: s.margen, secuencia: s.secuencia, participacion: s.participacion, puntaje: s.ln / (1 + s.margen) }))
+      .sort((a, b) => b.puntaje - a.puntaje).slice(0, 20);
+    const clasificacion = {};
+    secciones.forEach(([sec, s]) => { clasificacion[sec] = { t: s.tipo, g: s.ganador }; });
+
+    let demografia = null;
+    try {
+      const d = await query('SELECT d.datos FROM demografia_seccion d JOIN secciones s ON s.id = d.seccion_id WHERE s.municipio_id=$1', [mun.rows[0].id]);
+      if (d.rows.length) {
+        const suma = {}; let escPond = 0, escPob = 0;
+        d.rows.forEach(({ datos }) => {
+          for (const [k, v] of Object.entries(datos)) if (typeof v === 'number' && k !== 'graproes' && k !== 'prom_ocup') suma[k] = (suma[k] || 0) + v;
+          if (typeof datos.graproes === 'number' && datos.pobtot > 0) { escPond += datos.graproes * datos.pobtot; escPob += datos.pobtot; }
+        });
+        demografia = { ...suma, graproes: escPob ? Math.round((escPond / escPob) * 10) / 10 : null };
+      }
+    } catch { demografia = null; }
+
+    res.json({
+      ok: true,
+      data: {
+        municipio: mun.rows[0].nombre, estado: mun.rows[0].estado, clave, estado_id: estadoId,
+        lista_nominal: ln, secciones_total: Number(lnTotal.n), secciones_analizadas: secciones.length,
+        elecciones: porEleccion, resumen, ganadores: ganadoresConteo, prioritarias, clasificacion, demografia,
+      },
+    });
+  } catch (e) {
+    console.error('Error en diagnóstico municipal:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo generar el diagnóstico' });
+  }
+});
+
 export default router;
