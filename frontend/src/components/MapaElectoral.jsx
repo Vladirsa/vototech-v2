@@ -333,7 +333,10 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     // distinto, ninguna coincidía con nada, y el mapa se quedaba en
     // blanco (Leaflet sí cargaba, pero sin ningún polígono que
     // dibujar). Ahora usa el estado REAL de la campaña.
-    api.get(`/geo/secciones/${estadoId}`)
+    // 🆕 VELOCIDAD — se pide solo el mapa del territorio de la campaña,
+    // no el de todo el estado (ver /geo/secciones en el servidor).
+    const soloMiTerritorio = territorioTipo && territorioTipo !== 'estatal' && territorioId ? { tipo: territorioTipo, id: territorioId } : {};
+    api.get(`/geo/secciones/${estadoId}`, { params: soloMiTerritorio })
       .then(r => {
         setGeoSecciones(r.data.data);
         if (!r.data.data?.features || r.data.data.features.length === 0) {
@@ -352,12 +355,13 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     // distritos federales) — es un texto de apoyo para el tooltip de
     // Diputado Federal, no bloquea el mapa. Pendiente para cuando
     // vendas esa elección en otro estado.
-    setCabecerasDistritoFederal({ 1: 'Apizaco', 2: 'Tlaxcala de Xicohténcatl', 3: 'Zacatelco' });
+    // 🔧 Estas cabeceras son de Tlaxcala: en otro estado no se muestran (antes salían en todos).
+    setCabecerasDistritoFederal(Number(estadoId) === 29 ? { 1: 'Apizaco', 2: 'Tlaxcala de Xicohténcatl', 3: 'Zacatelco' } : {});
     api.get('/promovidos')
       .then(r => setPromovidos(r.data.data))
       .catch(() => setPromovidos([]));
     api.get('/promovidos-analitica/concentrado-mapa').then(r => setConcentrado(r.data.data)).catch(() => setConcentrado(null));
-  }, [estadoId]);
+  }, [estadoId, territorioTipo, territorioId]);
   useEffect(() => {
     if (!anio) { setResultados({}); return; }
     api.get(`/resultados/${tipoVer}/${anio}`, { params: estadoId ? { estado: estadoId } : {} })
