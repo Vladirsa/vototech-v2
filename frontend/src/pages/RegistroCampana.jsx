@@ -36,7 +36,7 @@ const TIPOS_ELECCION = [
 export default function RegistroCampana() {
   const [paso, setPaso] = useState(1);
   const [form, setForm] = useState({
-    nombre_candidato: '', email: '', password: '', partido: 'morena',
+    nombre_candidato: '', email: '', password: '', partido: 'morena', coalicion: [],
     tipo_eleccion: '', estado_id: 29, subdominio: '', codigo_acceso: '',
     territorio_tipo: '', territorio_id: '', acepta_terminos: false, nombre_firma: '',
   });
@@ -153,12 +153,35 @@ export default function RegistroCampana() {
                     🔒 Sin partido — por ley, los candidatos judiciales no pueden tener uno
                   </div>
                 ) : (
-                  <select value={form.partido} onChange={(e) => actualizar('partido', e.target.value)}
+                  <select value={form.partido}
+                    onChange={(e) => { actualizar('partido', e.target.value); actualizar('coalicion', form.coalicion.filter((x) => x !== e.target.value)); }}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm focus:outline-none focus:border-indigo-500">
                     {PARTIDOS_MEXICO.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                   </select>
                 )}
               </div>
+              {/* 🆕 Coalición o candidatura común — el partido de arriba es el
+                  principal; aquí se marcan los que van con él. Los votos de
+                  todos cuentan para el candidato (así los suma la autoridad
+                  electoral), y el sistema los suma en sus cálculos. */}
+              {form.tipo_eleccion !== 'judicial' && form.partido !== 'independiente' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-400 mb-1">¿Vas en coalición o candidatura común? <span className="font-normal text-slate-500">(opcional)</span></label>
+                  <p className="text-[11px] text-slate-500 mb-2">Marca a los partidos que también te postulan. Sus votos cuentan para ti. Lo puedes cambiar después en Configuración.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {PARTIDOS_MEXICO.filter((p) => p.id !== form.partido && p.id !== 'independiente').map((p) => {
+                      const marcado = form.coalicion.includes(p.id);
+                      return (
+                        <button key={p.id} type="button" aria-pressed={marcado}
+                          onClick={() => actualizar('coalicion', marcado ? form.coalicion.filter((x) => x !== p.id) : [...form.coalicion, p.id])}
+                          className={`px-3 py-2 rounded-lg text-xs font-bold border ${marcado ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800/80 border-slate-700 text-slate-400'}`}>
+                          {marcado ? '✓ ' : ''}{p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div>
                 <label className="block text-xs font-semibold text-slate-400 mb-1.5">Correo (será tu usuario)</label>
                 <input type="email" value={form.email} onChange={(e) => actualizar('email', e.target.value)}
