@@ -28,6 +28,8 @@ const MovilizacionOperacion = lazy(() => import('./pages/MovilizacionOperacion')
 const DiaEComando = lazy(() => import('./pages/DiaEComando'));
 const AdministracionCumplimiento = lazy(() => import('./pages/AdministracionCumplimiento'));
 const Marketing = lazy(() => import('./pages/Marketing'));
+// 🆕 Diagnóstico electoral municipal descargable en PDF
+const Diagnostico = lazy(() => import('./pages/Diagnostico'));
 // 🆕 Ya no se importan directamente aquí — ahora viven como pestañas
 // dentro de AdministracionCumplimiento.jsx.
 const EncuestaPublica = lazy(() => import('./pages/EncuestaPublica'));
@@ -126,6 +128,8 @@ export default function App() {
             {/* Por si alguien tiene guardado el link viejo de /activos */}
             <Route path="/activos" element={<Navigate to="/finanzas" replace />} />
             <Route path="/marketing" element={<RutaProtegida><Marketing /></RutaProtegida>} />
+            <Route path="/diagnostico" element={<Diagnostico />} />
+            <Route path="/diagnostico/:clave" element={<Diagnostico />} />
             <Route path="/juridico" element={<Navigate to="/administracion" replace />} />
             <Route path="/respaldos" element={<Navigate to="/administracion" replace />} />
             <Route
