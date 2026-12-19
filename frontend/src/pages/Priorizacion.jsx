@@ -59,6 +59,7 @@ export default function Priorizacion() {
           <p className="text-[11px] text-slate-500 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
             <strong className="text-slate-300">Cómo se calcula:</strong> número para ganar = votos esperados del rival más fuerte + {datos.supuestos.colchon_pct}% de colchón.
             {' '}Tus votos: {datos.supuestos.partidos_del_candidato.map((p) => p.toUpperCase()).join(' + ')}.
+            {' '}Rival: {datos.supuestos.partidos_del_rival?.length ? datos.supuestos.partidos_del_rival.map((p) => p.toUpperCase()).join(' + ') : 'el más votado de fuera en cada sección'}.
             {' '}Referencia: {datos.supuestos.eleccion_referencia.replace('_', ' ')}
             {datos.supuestos.participacion_referencia_pct != null ? ` (participación ${datos.supuestos.participacion_referencia_pct}%)` : ''}
             {datos.supuestos.participacion_esperada_pct != null ? `, ajustada a ${datos.supuestos.participacion_esperada_pct}% esperada` : ''}.

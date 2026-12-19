@@ -32,6 +32,7 @@ export default function ConfiguracionCampana() {
   const [fechaEleccion, setFechaEleccion] = useState('');
   // 🆕 Estrategia: coalición, participación esperada y colchón
   const [coalicion, setCoalicion] = useState([]);
+  const [coalicionRival, setCoalicionRival] = useState([]);
   const [participacion, setParticipacion] = useState('');
   const [colchon, setColchon] = useState('');
   const [guardando, setGuardando] = useState(false);
@@ -44,6 +45,7 @@ export default function ConfiguracionCampana() {
       setMetaVotos(d.meta_votos || '');
       setFechaEleccion(d.fecha_eleccion ? d.fecha_eleccion.slice(0, 10) : '');
       setCoalicion(Array.isArray(d.coalicion) ? d.coalicion : []);
+      setCoalicionRival(Array.isArray(d.coalicion_rival) ? d.coalicion_rival : []);
       setParticipacion(d.participacion_esperada != null ? String(Number(d.participacion_esperada)) : '');
       setColchon(d.colchon_pct != null ? String(Number(d.colchon_pct)) : '');
     }).catch(() => {});
@@ -57,6 +59,8 @@ export default function ConfiguracionCampana() {
       if (metaVotos !== '') cuerpo.meta_votos = parseInt(metaVotos);
       if (fechaEleccion !== '') cuerpo.fecha_eleccion = fechaEleccion;
       cuerpo.coalicion = coalicion;
+      // Un partido no puede estar en los dos lados: gana el propio.
+      cuerpo.coalicion_rival = coalicionRival.filter((p) => p !== campana.partido && !coalicion.includes(p));
       cuerpo.participacion_esperada = participacion === '' ? null : parseFloat(participacion);
       cuerpo.colchon_pct = colchon === '' ? null : parseFloat(colchon);
       const r = await api.patch('/auth/mi-campana', cuerpo);
@@ -122,6 +126,24 @@ export default function ConfiguracionCampana() {
                   onClick={() => setCoalicion(marcado ? coalicion.filter((x) => x !== p.clave) : [...coalicion, p.clave])}
                   aria-pressed={marcado}
                   className={`px-3 py-2 rounded-lg text-xs font-bold border ${marcado ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
+                  {marcado ? '✓ ' : ''}{p.nombre}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-400 uppercase">⚔️ Partidos que postulan a tu rival principal</label>
+          <p className="text-[11px] text-slate-500 mb-2">Opcional. Si tu rival también va en coalición, marca a sus partidos para sumar sus votos. Si no marcas ninguno, el sistema toma como rival al partido más votado que no esté contigo.</p>
+          <div className="flex flex-wrap gap-2">
+            {PARTIDOS_COALICION.filter((p) => p.clave !== campana.partido && !coalicion.includes(p.clave)).map((p) => {
+              const marcado = coalicionRival.includes(p.clave);
+              return (
+                <button key={p.clave} type="button"
+                  onClick={() => setCoalicionRival(marcado ? coalicionRival.filter((x) => x !== p.clave) : [...coalicionRival, p.clave])}
+                  aria-pressed={marcado}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold border ${marcado ? 'bg-rose-700 border-rose-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
                   {marcado ? '✓ ' : ''}{p.nombre}
                 </button>
               );
