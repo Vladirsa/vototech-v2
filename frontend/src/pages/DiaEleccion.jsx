@@ -17,6 +17,22 @@ const PARTIDOS_NOMBRE = {
   somos: 'SOMOS', paz: 'Partido PAZ',
 };
 const nombrePartido = (codigo) => PARTIDOS_NOMBRE[codigo] || codigo.toUpperCase();
+
+// 🆕 COALICIONES — en el acta, además de cada partido, hay una casilla
+// por cada combinación de la coalición (quien marcó dos o tres logos).
+// Se guardan con los partidos unidos por "+", ej. "morena+pt".
+const combinacionesDeCoalicion = (partidos) => {
+  const lista = [...new Set((partidos || []).map((x) => String(x).toLowerCase()))];
+  if (lista.length < 2 || lista.length > 5) return [];
+  const combos = [];
+  for (let m = 1; m < (1 << lista.length); m++) {
+    const grupo = lista.filter((_, i) => m & (1 << i));
+    if (grupo.length >= 2) combos.push(grupo);
+  }
+  return combos.sort((a, b) => b.length - a.length).map((g) => g.join('+'));
+};
+const nombreClave = (clave) => (clave === 'no_registrados' ? 'No registrados' : clave === 'independiente' ? 'Independiente' : String(clave).split('+').map((x) => x.toUpperCase()).join(' + '));
+const CLAVE_ESTRATEGIA = 'vototech_coaliciones';
 // Roles que pueden ver "Avance en vivo" — el conteo agregado de TODA
 // la campaña en tiempo real es lo más sensible que existe en Día D.
 const ROLES_AVANCE_EN_VIVO = ['candidato', 'jefe_campana', 'coord_general'];
@@ -63,6 +79,23 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
     setLeyendoActa(false);
     if (inputOCR.current) inputOCR.current.value = '';
   };
+
+  // 🆕 Coaliciones de la campaña (la propia y la del rival), para mostrar
+  // sus casillas de combinación. Se guardan en el celular para que el
+  // formulario salga completo aunque no haya señal en la casilla.
+  const [coaliciones, setCoaliciones] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(CLAVE_ESTRATEGIA) || 'null') || { propia: [], rival: [] }; } catch { return { propia: [], rival: [] }; }
+  });
+  useEffect(() => {
+    api.get('/auth/mi-campana').then((r) => {
+      const d = r.data?.data || {};
+      const propia = d.coalicion?.length ? [d.partido, ...d.coalicion].filter(Boolean) : [];
+      const nuevas = { propia, rival: d.coalicion_rival?.length > 1 ? d.coalicion_rival : [] };
+      setCoaliciones(nuevas);
+      try { localStorage.setItem(CLAVE_ESTRATEGIA, JSON.stringify(nuevas)); } catch { /* sin espacio: no pasa nada */ }
+    }).catch(() => {});
+  }, []);
+  const combosActa = [...combinacionesDeCoalicion(coaliciones.propia), ...combinacionesDeCoalicion(coaliciones.rival)];
 
   const guardar = async (soloIniciar = false) => {
     if (!seccion) return;
@@ -147,6 +180,36 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
             <label className="text-xs text-white uppercase font-extrabold block mb-0.5">{p}</label>
             <input type="number" min={0} value={votos[p] || ''} onChange={(e) => setVotos({ ...votos, [p]: parseInt(e.target.value) || 0 })}
               className="w-full px-2 py-2 rounded bg-slate-800 border border-slate-700 text-white text-base font-bold" />
+          </div>
+        ))}
+      </div>
+
+      {/* 🆕 Casillas de coalición del acta: votos de quien marcó dos o más logos */}
+      {combosActa.length > 0 && (
+        <div className="border border-indigo-500/30 bg-indigo-500/5 rounded-lg p-3 space-y-2">
+          <div>
+            <div className="text-xs font-bold text-white">Votos de coalición</div>
+            <div className="text-[11px] text-slate-400">Son los votos donde se marcaron dos o más logos. Vienen en el acta, debajo de los partidos. Si una casilla del acta está vacía, déjala en blanco.</div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {combosActa.map((c) => (
+              <div key={c}>
+                <label className="text-xs text-white font-extrabold block mb-0.5">{nombreClave(c)}</label>
+                <input type="number" min={0} inputMode="numeric" value={votos[c] || ''} onChange={(e) => setVotos({ ...votos, [c]: parseInt(e.target.value) || 0 })}
+                  className="w-full px-2 py-2 rounded bg-slate-800 border border-slate-700 text-white text-base font-bold" />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 🆕 Las otras dos casillas del acta, para que la suma cuadre */}
+      <div className="grid grid-cols-2 gap-2.5">
+        {['independiente', 'no_registrados'].map((c) => (
+          <div key={c}>
+            <label className="text-[11px] text-slate-300 font-bold block mb-0.5">{nombreClave(c)}</label>
+            <input type="number" min={0} inputMode="numeric" value={votos[c] || ''} onChange={(e) => setVotos({ ...votos, [c]: parseInt(e.target.value) || 0 })}
+              className="w-full px-2 py-2 rounded bg-slate-800 border border-slate-700 text-white text-sm font-bold" />
           </div>
         ))}
       </div>
@@ -442,6 +505,36 @@ export default function DiaEleccion() {
                 {ultimaActualizacion ? `Hace ${Math.max(0, Math.round((Date.now() - ultimaActualizacion.getTime()) / 1000))}s` : '—'}
               </span>
             </div>
+
+            {/* 🆕 Cómo va el CANDIDATO contra su rival, sumando su coalición */}
+            {conteoRapido.candidato && conteoRapido.total_votos > 0 && (() => {
+              const c = conteoRapido.candidato;
+              const arriba = c.diferencia_votos > 0, empate = c.diferencia_votos === 0;
+              return (
+                <div className={`rounded-xl p-4 border ${empate ? 'bg-slate-900/60 border-slate-700' : arriba ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-red-500/10 border-red-500/40'}`}>
+                  <div className="grid grid-cols-2 gap-3 text-center">
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-bold">Tu candidatura</div>
+                      <div className="text-2xl font-black text-white">{c.votos.toLocaleString()}</div>
+                      <div className="text-[11px] text-slate-400">{c.pct}% · {c.partidos.map((x) => x.toUpperCase()).join(' + ')}</div>
+                    </div>
+                    <div>
+                      <div className="text-[11px] text-slate-400 font-bold">Rival más fuerte</div>
+                      <div className="text-2xl font-black text-white">{c.votos_rival.toLocaleString()}</div>
+                      <div className="text-[11px] text-slate-400">{c.pct_rival}% · {c.rival ? nombreClave(c.rival) : '—'}</div>
+                    </div>
+                  </div>
+                  <div className={`mt-3 text-center text-sm font-black ${empate ? 'text-slate-300' : arriba ? 'text-emerald-400' : 'text-red-400'}`}>
+                    {empate ? 'Van empatados' : `${arriba ? 'Vas arriba' : 'Vas abajo'} por ${Math.abs(c.diferencia_votos).toLocaleString()} votos (${Math.abs(c.diferencia_pts)} puntos)`}
+                  </div>
+                  {conteoRapido.es_suma_parcial && (
+                    <p className="mt-2 text-[11px] text-slate-400 text-center">
+                      Es la suma de las casillas que ya reportaron ({conteoRapido.porcentaje_reportado}%), no una proyección del resultado final. Las casillas que faltan pueden cambiarlo.
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Medidor grande de avance — lo primero que se ve */}
             <div className="bg-gradient-to-br from-slate-900 to-indigo-950/40 border border-indigo-800/30 rounded-2xl p-5 text-center">
