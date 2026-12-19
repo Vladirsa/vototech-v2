@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import PDFDocument from 'pdfkit';
 import { query } from '../db/pool.js';
+import { cargarEstrategia } from '../lib/numeroParaGanar.js';
+import { resumirConteo } from '../lib/conteoRapido.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
@@ -680,14 +682,19 @@ router.get('/conteo-rapido', async (req, res) => {
   const resultados = await query(`SELECT votos, nulos, lista_nominal, capturado_en FROM resultados_casilla WHERE campana_id=$1`, [campanaId]);
   const totalCasillasRes = await query(`SELECT COUNT(*) as total FROM casillas WHERE campana_id=$1`, [campanaId]);
 
-  const sumaPartidos = {};
-  let totalNulos = 0, totalListaNominal = 0;
-  resultados.rows.forEach((r) => {
-    Object.entries(r.votos).forEach(([p, v]) => { sumaPartidos[p] = (sumaPartidos[p] || 0) + v; });
-    totalNulos += r.nulos || 0;
-    totalListaNominal += r.lista_nominal || 0;
-  });
-  const totalVotos = Object.values(sumaPartidos).reduce((a, b) => a + b, 0) + totalNulos;
+  // 🔧 REHECHO (auditoría AUD-2026-12-01): antes sumaba partido por
+  // partido, así que un candidato en coalición nunca veía SU total y
+  // los votos de combinaciones (ej. "MORENA-PT") no existían. Ahora:
+  //  - por candidato: sus partidos + todas sus combinaciones;
+  //  - por partido: las combinaciones se reparten como lo hace el INE.
+  // Ver lib/conteoRapido.js.
+  const estrategia = await cargarEstrategia(campanaId);
+  const resumen = resumirConteo({ casillas: resultados.rows, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival });
+  const sumaPartidos = resumen.votos_por_partido;
+  const totalNulos = resumen.total_nulos;
+  const totalVotos = resumen.total_votos;
+  let totalListaNominal = 0;
+  resultados.rows.forEach((r) => { totalListaNominal += r.lista_nominal || 0; });
   const totalCasillasEsperadas = parseInt(totalCasillasRes.rows[0].total) || 1;
   const porcentajeReportado = Math.min(100, +((resultados.rows.length / totalCasillasEsperadas) * 100).toFixed(1));
 
@@ -731,6 +738,10 @@ router.get('/conteo-rapido', async (req, res) => {
       total_votos: totalVotos,
       total_nulos: totalNulos,
       participacion_pct: totalListaNominal > 0 ? +((totalVotos / totalListaNominal) * 100).toFixed(1) : null,
+      // 🆕 Cómo va el CANDIDATO contra su rival (con coalición). Es la
+      // suma de lo reportado hasta ahora, NO una proyección del final.
+      candidato: resumen.candidato,
+      es_suma_parcial: porcentajeReportado < 100,
       // 🆕 estadísticos nuevos:
       margen_1_2: margen,
       promedio_votos_por_casilla: resultados.rows.length > 0 ? Math.round(totalVotos / resultados.rows.length) : null,
