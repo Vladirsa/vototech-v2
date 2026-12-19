@@ -6,6 +6,7 @@ import { useAuth } from '../lib/authStore';
 import { guardarEnColaOffline } from '../lib/colaOffline';
 import SubidaFotos from '../components/SubidaFotos';
 import JornadaCasillas from '../components/JornadaCasillas';
+import LogisticaJornada from '../components/LogisticaJornada';
 
 const PARTIDOS = ['morena', 'pan', 'pri', 'prd', 'mc', 'pvem', 'pt', 'pac'];
 // 🆕 Nombres completos de los partidos grandes — para "Avance en
@@ -421,6 +422,7 @@ export default function DiaEleccion() {
         <div className="flex gap-2 flex-wrap">
           <button onClick={() => setTab('captura')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${tab === 'captura' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>📝 Captura</button>
           <button onClick={() => setTab('jornada')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${tab === 'jornada' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🗳️ Jornada</button>
+          <button onClick={() => setTab('logistica')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${tab === 'logistica' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🚚 Logística</button>
           <button onClick={() => setTab('caceria')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${tab === 'caceria' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🎯 Cacería ({caceria.length})</button>
           {/* 🆕 Prep y Avance en vivo — antes visibles para casi
               cualquier rol con acceso a Día D (incluido un
@@ -438,6 +440,9 @@ export default function DiaEleccion() {
 
         {/* 🆕 Apertura, cortes de afluencia y cierre de casillas */}
         {tab === 'jornada' && <JornadaCasillas verResumen={['candidato', 'jefe_campana', 'coord_general', 'coord_regional', 'coord_distrital', 'coord_municipal', 'coord_seccional'].includes(usuario?.rol)} />}
+
+        {/* 🆕 Logística del día por estructura: reunión, vehículos y apoyos al equipo */}
+        {tab === 'logistica' && <LogisticaJornada />}
 
         {tab === 'captura' && (
           <div className="space-y-3">
