@@ -450,6 +450,19 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     return promovidosConPosicion.filter((p) => p.partido === filtroPartido);
   }, [promovidosConPosicion, filtroPartido]);
   const [modoColoreado, setModoColoreado] = useState('partido');
+  // 🆕 MAPA POR ESTRUCTURA — cada sección con el color de su responsable
+  // (o de su rama). Se carga solo cuando se elige ese modo.
+  const [nivelEstructura, setNivelEstructura] = useState('responsable'); // 'responsable' | 'rama'
+  const [mapaEstructura, setMapaEstructura] = useState(null);
+  const [errorEstructura, setErrorEstructura] = useState('');
+  useEffect(() => {
+    if (modoColoreado !== 'estructura') return;
+    setErrorEstructura('');
+    api.get('/estructura/mapa-por-estructura', { params: { nivel: nivelEstructura } })
+      .then((r) => { setMapaEstructura(r.data.data); if (!r.data.data) setErrorEstructura('Esta vista es para coordinadores y mandos.'); })
+      .catch(() => setErrorEstructura('No se pudo cargar. Revisa tu conexión.'));
+  }, [modoColoreado, nivelEstructura]);
+  const estructuraPorSeccion = mapaEstructura?.por_seccion || {};
   const [prioridadPorSeccion, setPrioridadPorSeccion] = useState({});
   // 🆕 Competencia histórica: cada sección clasificada con TODAS las
   // elecciones cargadas (bastión / ventaja / disputa). Se pide una vez.
@@ -947,6 +960,46 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     return [sumaLat / totalPuntos, sumaLng / totalPuntos];
   }, [seccionesFiltradas]);
 
+  // 🆕 Leyenda del mapa por estructura: quién es cada color y cuánto cubre.
+  const leyendaEstructura = (
+    <div className="p-3 pt-2 space-y-2">
+      <div className="grid grid-cols-2 gap-1.5">
+        {[['responsable', 'Por responsable'], ['rama', 'Por rama']].map(([clave, texto]) => (
+          <button key={clave} type="button" onClick={() => setNivelEstructura(clave)} aria-pressed={nivelEstructura === clave}
+            className={`py-2 rounded-lg text-[11px] font-bold ${nivelEstructura === clave ? 'bg-slate-600 text-white' : 'bg-slate-800 text-slate-400'}`}>{texto}</button>
+        ))}
+      </div>
+      {errorEstructura && <p className="text-[11px] text-amber-300">{errorEstructura}</p>}
+      {!mapaEstructura && !errorEstructura && <p className="text-[11px] text-slate-500">⏳ Cargando...</p>}
+      {mapaEstructura && (
+        <>
+          <div className="text-[11px] text-slate-300">
+            <strong className="text-white">{mapaEstructura.con_responsable}</strong> de {mapaEstructura.total_secciones} secciones con responsable ({mapaEstructura.cobertura_pct}%)
+            {mapaEstructura.sin_responsable > 0 && <span className="text-red-400"> · {mapaEstructura.sin_responsable} sin nadie</span>}
+          </div>
+          {mapaEstructura.leyenda.length === 0 ? (
+            <p className="text-[11px] text-slate-500">Todavía no hay secciones asignadas. Asígnalas con "Sectorización" en este mapa o desde Estructura.</p>
+          ) : (
+            <div className="space-y-1 max-h-48 overflow-y-auto">
+              {mapaEstructura.leyenda.map((l) => (
+                <div key={l.id} className="flex items-center gap-1.5 text-[11px] text-slate-200">
+                  <span className="w-3.5 h-3.5 rounded flex-shrink-0" style={{ background: l.color }} />
+                  <span className="min-w-0 truncate flex-1">{l.nombre}</span>
+                  <span className="text-slate-400 flex-shrink-0">{l.secciones}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+            <span className="w-3.5 h-3.5 rounded flex-shrink-0 border border-slate-600" style={{ background: '#475569', opacity: 0.5 }} />
+            Sin responsable
+          </div>
+          {mapaEstructura.colores_repetidos && <p className="text-[10px] text-slate-500">Hay más personas que colores: algunos se repiten. Pasa el dedo o el cursor sobre la sección para ver el nombre.</p>}
+        </>
+      )}
+    </div>
+  );
+
   const estiloSeccion = (feature) => {
     const num = feature.properties.seccion;
     const resultado = resultados[num];
@@ -990,6 +1043,11 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
           colorRelleno = `hsl(160, 70%, ${45 - intensidad * 20}%)`;
           opacidad = 0.4 + intensidad * 0.4;
         }
+      } else if (coloreadoActivo && modoColoreado === 'estructura') {
+        // Color de la persona responsable; gris tenue si la sección no tiene a nadie.
+        const dueno = estructuraPorSeccion[num];
+        if (dueno) { colorRelleno = dueno.color; opacidad = 0.65; }
+        else { colorRelleno = '#475569'; opacidad = 0.18; }
       } else if (coloreadoActivo && resultado?.ganador) {
         colorRelleno = PARTIDOS[resultado.ganador]?.color || colorRelleno;
         opacidad = 0.55;
@@ -1059,7 +1117,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
       if (l.feature) l.setStyle(refEstiloSeccion.current(l.feature));
     });
   }, [
-    anio, resultados, modoColoreado, coloreadoActivo,
+    anio, resultados, modoColoreado, coloreadoActivo, mapaEstructura,
     prioridadPorSeccion, densidadPorSeccion, competencia,
     mostrarCobertura, coberturaClasificacion,
     capaPulso, seccionesActivas7d, seccionActiva,
@@ -1105,7 +1163,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     const asignadaA = seccionAsignadaA[numero];
     let textoTooltip;
     if (modoCapa === 'senaduria') {
-      textoTooltip = '🏅 Senaduría — Tlaxcala (todo el estado)';
+      textoTooltip = '🏅 Senaduría — todo el estado';
     } else if (modoCapa === 'municipio') {
       const numMuni = feature.properties.municipio;
       textoTooltip = `🏘️ ${nombresMunicipios[numMuni] || `Municipio ${numMuni}`}`;
@@ -1117,6 +1175,12 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
       textoTooltip = `🏢 Distrito Local ${feature.properties.distrito_local}`;
     } else if (modoSectorizacion) {
       textoTooltip = asignadaA ? `Sección ${String(numero).padStart(3, '0')} — ya es de ${asignadaA}` : `Sección ${String(numero).padStart(3, '0')} — sin asignar`;
+    } else if (modoColoreado === 'estructura' && coloreadoActivo) {
+      const dueno = estructuraPorSeccion[numero];
+      const etiqueta = String(numero).padStart(3, '0');
+      if (!dueno) textoTooltip = `${etiqueta} — sin responsable`;
+      else if (nivelEstructura === 'rama' && dueno.responsable !== dueno.nombre) textoTooltip = `${etiqueta} — ${dueno.responsable} (rama de ${dueno.nombre})`;
+      else textoTooltip = `${etiqueta} — ${dueno.nombre}${dueno.responsables > 1 ? ` y ${dueno.responsables - 1} más` : ''}`;
     } else {
       textoTooltip = String(numero).padStart(3, '0');
     }
@@ -1172,7 +1236,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
         {seccionesFiltradas && (
           <GeoJSON
             ref={capaSeccionesRef}
-            key={`${territorioId}-${modoSectorizacion}-${modoCapa}-${zonasAsignadas.length}`}
+            key={`${territorioId}-${modoSectorizacion}-${modoCapa}-${zonasAsignadas.length}-${modoColoreado === 'estructura' && coloreadoActivo ? `est-${nivelEstructura}-${mapaEstructura ? Object.keys(estructuraPorSeccion).length : 'x'}` : ''}`}
             data={seccionesFiltradas}
             style={estiloSeccion}
             onEachFeature={alPasarMouse}
@@ -1582,7 +1646,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
         </div>
         <div className="overflow-y-auto flex-1">
         {coloreadoActivo && (
-          <div className="flex gap-1 p-3 pb-0">
+          <div className="grid grid-cols-3 gap-1 p-3 pb-0">
             <button onClick={() => setModoColoreado('partido')}
               className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'partido' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
               🏛️ Por partido
@@ -1599,8 +1663,13 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
               className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'campana' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
               🗳️ Campaña {anioCampana || ''}
             </button>
+            <button onClick={() => setModoColoreado('estructura')}
+              className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'estructura' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
+              👥 Estructura
+            </button>
           </div>
         )}
+        {coloreadoActivo && modoColoreado === 'estructura' && leyendaEstructura}
         <div className="p-3 border-t border-slate-800">
           <p className="text-[10px] text-slate-500 font-bold uppercase mb-1.5">🗺️ Ver por territorio</p>
           <div className="grid grid-cols-2 gap-1.5">
@@ -2045,8 +2114,11 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
                         className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'competencia' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🧭 Compet.</button>
                       <button onClick={() => setModoColoreado('campana')}
                         className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'campana' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🗳️ Campaña {anioCampana || ''}</button>
+                      <button onClick={() => setModoColoreado('estructura')}
+                        className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'estructura' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>👥 Estruct.</button>
                     </div>
                   )}
+                  {coloreadoActivo && modoColoreado === 'estructura' && leyendaEstructura}
                 </div>
                 <div className="border-t border-slate-800 pt-3">
                   <p className="text-xs font-bold text-white mb-1.5">🗺️ Ver por territorio</p>
