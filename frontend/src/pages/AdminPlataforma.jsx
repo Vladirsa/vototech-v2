@@ -688,7 +688,7 @@ export default function AdminPlataforma() {
           {/* Resultados históricos por sección */}
           <div className="border-t border-slate-800 pt-3">
             <p className="text-xs font-bold text-slate-300 mb-2">Resultados históricos por sección</p>
-            <p className="text-[9px] text-slate-500 mb-2">CSV con columnas: <code className="text-indigo-300">seccion,partido,votos</code> (lista_nominal opcional)</p>
+            <p className="text-[9px] text-slate-500 mb-2">CSV con columnas: <code className="text-indigo-300">seccion,partido,votos</code> (lista_nominal opcional). Si trae la columna <code className="text-indigo-300">entidad</code> es un archivo nacional: se reparte solo a cada estado.</p>
             <div className="flex gap-2 mb-2">
               <select value={tipoEleccionCarga} onChange={(e) => setTipoEleccionCarga(e.target.value)}
                 className="px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-white text-[10px]">
@@ -717,7 +717,7 @@ export default function AdminPlataforma() {
           {/* 🆕 Perfil demográfico por sección */}
           <div className="border-t border-slate-800 pt-3">
             <p className="text-xs font-bold text-slate-300 mb-2">Perfil demográfico por sección</p>
-            <p className="text-[9px] text-slate-500 mb-2">CSV con la columna <code className="text-indigo-300">seccion</code> y columnas numéricas (Censo INEGI, lista nominal por sexo). Se suma a lo ya cargado.</p>
+            <p className="text-[9px] text-slate-500 mb-2">CSV con la columna <code className="text-indigo-300">seccion</code> y columnas numéricas (Censo INEGI, lista nominal por sexo). Se suma a lo ya cargado. Con columna <code className="text-indigo-300">entidad</code> = archivo nacional.</p>
             <div className="flex gap-2">
               <input type="file" accept=".csv" onChange={(e) => setArchivoDemografia(e.target.files[0])}
                 className="flex-1 text-[10px] text-slate-300" />
