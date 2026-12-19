@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db/pool.js';
+import { calcularSeccion, cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { requiereAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -258,19 +259,20 @@ router.get('/oportunidad', async (req, res) => {
 
     const promosPorSeccionRes = await query(
       `SELECT s.numero, COUNT(*) as total FROM promovidos p JOIN secciones s ON s.id=p.seccion_id
-       WHERE p.campana_id=$1 AND p.clasificacion IN ('base','persuadible') GROUP BY s.numero`,
+       WHERE p.campana_id=$1 AND p.comprometido = true GROUP BY s.numero`,
       [campanaId]
     );
     const promosPorSeccion = Object.fromEntries(promosPorSeccionRes.rows.map((r) => [r.numero, parseInt(r.total)]));
 
+    // 🔧 REHECHO — secciones donde vamos abajo del rival más fuerte y la
+    // distancia es alcanzable (antes medía contra el 50% + 1).
+    const estrategia = await cargarEstrategia(campanaId);
     Object.entries(porSeccion).forEach(([numero, votos]) => {
-      const total = Object.values(votos).reduce((a, b) => a + b, 0);
-      if (total === 0) return;
-      const votosPartido = votos[campana.partido] || 0;
-      const ganador = Object.entries(votos).sort((a, b) => b[1] - a[1])[0]?.[0];
-      if (ganador === campana.partido) return;
-      const necesarios = Math.floor(total / 2) + 1;
-      const deficit = necesarios - votosPartido - ((promosPorSeccion[numero] || 0) * 0.65);
+      const c = calcularSeccion({ votos, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival, colchonPct: estrategia.colchonPct, comprometidos: promosPorSeccion[numero] || 0 });
+      if (c.votos_totales === 0 || c.gana) return;
+      const votosPartido = c.votos_propios;
+      // votos para rebasar al rival, menos los ya asegurados con comprometidos
+      const deficit = (c.votos_rival - c.votos_propios + 1) - c.votos_asegurados;
       if (deficit > 300) return;
       const promotoresNecesarios = Math.ceil(Math.max(0, deficit) / 0.65 / 10);
       secciones.push({

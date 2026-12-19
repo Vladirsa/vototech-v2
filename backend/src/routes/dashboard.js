@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db/pool.js';
+import { calcularSeccion, cargarEstrategia, factorDeParticipacion } from '../lib/numeroParaGanar.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { tieneModulo } from '../middleware/permisos.js';
 import { filtroAlcance } from '../lib/alcance.js';
@@ -78,21 +79,29 @@ router.get('/resumen', async (req, res) => {
       promosPorSeccion[p.seccion_id] = (promosPorSeccion[p.seccion_id] || 0) + 1;
     });
 
+    // 🔧 REHECHO — mismo "número para ganar" que la Priorización: contra
+    // el rival más fuerte, con coalición y participación esperada.
+    const estrategia = await cargarEstrategia(campanaId);
+    let totalRef = 0, lnRef = 0;
+    seccionesRes.rows.forEach((s) => {
+      const t = Object.values(porSeccionVotos[s.id] || {}).reduce((a, b) => a + b, 0);
+      if (s.lista_nominal > 0 && t > 0) { totalRef += t; lnRef += s.lista_nominal; }
+    });
+    const participacion = factorDeParticipacion({ totalVotosReferencia: totalRef, listaNominalTotal: lnRef, participacionEsperadaPct: estrategia.participacionEsperadaPct });
+    let numeroParaGanarTotal = 0;
     const secciohesCriticas = [];
     seccionesRes.rows.forEach((s) => {
       const votos = porSeccionVotos[s.id] || {};
-      const totalVotos = Object.values(votos).reduce((a, b) => a + b, 0);
-      const ganador = Object.entries(votos).sort((a, b) => b[1] - a[1])[0]?.[0];
-      const votosPartido = votos[campana.partido] || 0;
-      const gana = ganador === campana.partido;
-      if (totalVotos > 0) { if (gana) seccionesGanadas++; else seccionesPerdidas++; }
+      const c = calcularSeccion({ votos, listaNominal: s.lista_nominal || 0, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival, factorParticipacion: participacion.factor, colchonPct: estrategia.colchonPct });
+      const totalVotos = c.votos_totales;
+      const gana = c.gana;
+      if (totalVotos > 0) { numeroParaGanarTotal += c.numero_para_ganar; if (gana) seccionesGanadas++; else seccionesPerdidas++; }
       const numPromos = promosPorSeccion[s.id] || 0;
       if (numPromos > 0) seccionesConPromotores++; else seccionesSinPromover++;
 
       if (totalVotos > 0 && !gana) {
-        const votosNecesarios = Math.floor(totalVotos / 2) + 1;
-        const deficit = votosNecesarios - votosPartido;
-        secciohesCriticas.push({ seccion: s.numero, deficit_votos: deficit });
+        // votos que faltaron para alcanzar al rival en la elección de referencia
+        secciohesCriticas.push({ seccion: s.numero, deficit_votos: c.votos_rival - c.votos_propios + 1 });
       }
     });
     secciohesCriticas.sort((a, b) => a.deficit_votos - b.deficit_votos);
@@ -104,8 +113,10 @@ router.get('/resumen', async (req, res) => {
     const incidenciasRes = await query(`SELECT COUNT(*) as total FROM incidencias WHERE campana_id=$1 AND estado='activa'`, [campanaId]);
     const incidenciasActivas = parseInt(incidenciasRes.rows[0].total);
 
-    const promovidosSeguros = promosRes.rows.filter((p) => p.clasificacion === 'base' || p.comprometido).length;
-    const metaVotos = campana.meta_votos || Math.round(listaNominalTotal * 0.35);
+    const promovidosSeguros = promosRes.rows.filter((p) => p.comprometido).length;
+    // Meta: la que capturó la campaña; si no hay, la suma del número para
+    // ganar de sus secciones (antes era un 35% fijo de la lista nominal).
+    const metaVotos = campana.meta_votos || numeroParaGanarTotal || Math.round(listaNominalTotal * 0.35);
     const faltanParaMeta = Math.max(0, metaVotos - promovidosSeguros);
     const diasRestantes = campana.fecha_eleccion
       ? Math.max(1, Math.ceil((new Date(campana.fecha_eleccion) - new Date()) / 86400000))

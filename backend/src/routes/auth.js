@@ -720,7 +720,7 @@ router.get('/mi-campana', requiereAuth, async (req, res) => {
   await asegurarColumnasEstrategia();
   const resultado = await query(
     `SELECT nombre_candidato, partido, tipo_eleccion, territorio_tipo, territorio_id, fecha_eleccion, fecha_vencimiento, es_demo, estado_id,
-            meta_votos, coalicion, participacion_esperada, colchon_pct
+            meta_votos, coalicion, coalicion_rival, participacion_esperada, colchon_pct
      FROM campanas WHERE id=$1`,
     [req.usuario.campana_id]
   );
@@ -762,6 +762,8 @@ const esquemaActualizarCampana = z.object({
   // 🆕 Estrategia (número para ganar):
   // coalicion — partidos que postulan al candidato además del principal.
   coalicion: z.array(z.string().regex(/^[a-z_]{2,20}$/, 'Partido inválido')).max(12).optional(),
+  // coalicion_rival — partidos que postulan al rival principal (vacío = el más votado de fuera).
+  coalicion_rival: z.array(z.string().regex(/^[a-z_]{2,20}$/, 'Partido inválido')).max(12).optional(),
   // participacion_esperada — % de la lista nominal que se espera que vote (null = igual que la referencia).
   participacion_esperada: z.number().min(5, 'La participación esperada debe estar entre 5 y 95').max(95, 'La participación esperada debe estar entre 5 y 95').nullable().optional(),
   // colchon_pct — ventaja de seguridad sobre el rival.
@@ -784,13 +786,14 @@ router.patch('/mi-campana', requiereAuth, requiereRol('candidato', 'jefe_campana
   if (datos.meta_votos !== undefined) { columnas.push(`meta_votos=$${i++}`); valores.push(datos.meta_votos); }
   if (datos.fecha_eleccion !== undefined) { columnas.push(`fecha_eleccion=$${i++}`); valores.push(datos.fecha_eleccion || null); }
   if (datos.coalicion !== undefined) { columnas.push(`coalicion=$${i++}::text[]`); valores.push([...new Set(datos.coalicion)]); }
+  if (datos.coalicion_rival !== undefined) { columnas.push(`coalicion_rival=$${i++}::text[]`); valores.push([...new Set(datos.coalicion_rival)]); }
   if (datos.participacion_esperada !== undefined) { columnas.push(`participacion_esperada=$${i++}`); valores.push(datos.participacion_esperada); }
   if (datos.colchon_pct !== undefined) { columnas.push(`colchon_pct=$${i++}`); valores.push(datos.colchon_pct); }
   valores.push(req.usuario.campana_id);
   await asegurarColumnasEstrategia();
 
   const resultado = await query(
-    `UPDATE campanas SET ${columnas.join(', ')} WHERE id=$${i} RETURNING meta_votos, fecha_eleccion, coalicion, participacion_esperada, colchon_pct`,
+    `UPDATE campanas SET ${columnas.join(', ')} WHERE id=$${i} RETURNING meta_votos, fecha_eleccion, coalicion, coalicion_rival, participacion_esperada, colchon_pct`,
     valores
   );
   res.json({ ok: true, data: resultado.rows[0], mensaje: '✅ Configuración de la campaña actualizada' });

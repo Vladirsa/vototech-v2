@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db/pool.js';
+import { calcularSeccion, cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { requiereAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -107,8 +108,11 @@ router.get('/alertas', async (req, res) => {
       );
       const votosPorPartido = {};
       hist.rows.forEach((r) => { votosPorPartido[r.partido] = parseInt(r.votos); });
-      const propios = votosPorPartido[campana.partido] || 0;
-      const oponente = Object.entries(votosPorPartido).filter(([p]) => p !== campana.partido).sort((a, b) => b[1] - a[1])[0];
+      // 🔧 Coalición: propios = suma de los partidos del candidato.
+      const estrategia = await cargarEstrategia(campanaId);
+      const base = calcularSeccion({ votos: votosPorPartido, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival });
+      const propios = base.votos_propios;
+      const oponente = base.rival_principal ? [base.rival_principal, base.votos_rival] : null;
       if (oponente) {
         const diferencia = propios - oponente[1];
         alertas.push({

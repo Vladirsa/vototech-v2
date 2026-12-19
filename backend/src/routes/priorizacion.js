@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { filtroAlcance } from '../lib/alcance.js';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
-import { asegurarColumnasEstrategia, calcularSeccion, factorDeParticipacion, partidosDelCandidato, COLCHON_PCT_DEFECTO, FACTOR_CUMPLIMIENTO } from '../lib/numeroParaGanar.js';
+import { asegurarColumnasEstrategia, calcularSeccion, cargarEstrategia, factorDeParticipacion, FACTOR_CUMPLIMIENTO } from '../lib/numeroParaGanar.js';
 
 const router = Router();
 router.use(requiereAuth);
@@ -138,8 +138,8 @@ router.get('/', async (req, res) => {
     // 🔧 REHECHO (auditoría AUD-2026-12-01): antes se calculaba como si
     // se ganara con 50% + 1, con un solo partido, sin ajustar la
     // participación y sumando promovidos encima del voto histórico.
-    const partidos = partidosDelCandidato(campana);
-    const colchonPct = campana.colchon_pct != null ? Number(campana.colchon_pct) : COLCHON_PCT_DEFECTO;
+    const estrategia = await cargarEstrategia(campanaId);
+    const { partidos, partidosRival, colchonPct } = estrategia;
     let totalRef = 0, lnTotal = 0;
     for (const d of Object.values(porSeccion)) {
       if (d.lista_nominal > 0) { totalRef += d.total; lnTotal += d.lista_nominal; }
@@ -153,7 +153,7 @@ router.get('/', async (req, res) => {
     for (const [seccNum, datos] of Object.entries(porSeccion)) {
       const promos = promosPorSeccion[seccNum] || { si_va: 0, no_va: 0, sin_definir: 0 };
       const c = calcularSeccion({
-        votos: datos.votos, listaNominal: datos.lista_nominal || 0, partidos,
+        votos: datos.votos, listaNominal: datos.lista_nominal || 0, partidos, partidosRival,
         factorParticipacion: participacion.factor, colchonPct, comprometidos: promos.si_va,
       });
       const ritmoDiario = diasRestantes > 0 ? +(c.promovidos_faltantes / diasRestantes).toFixed(1) : c.promovidos_faltantes;
@@ -218,6 +218,7 @@ router.get('/', async (req, res) => {
       // Con qué supuestos se calculó, para que el número se pueda explicar.
       supuestos: {
         partidos_del_candidato: partidos,
+        partidos_del_rival: partidosRival,
         eleccion_referencia: `${campana.tipo_eleccion} ${anio}`,
         participacion_referencia_pct: participacion.participacionReferenciaPct,
         participacion_esperada_pct: participacion.ajustado ? Number(campana.participacion_esperada) : null,
@@ -539,10 +540,10 @@ router.get('/seccion/:numero', async (req, res) => {
     // sin contar dos veces a los promovidos. (Aquí no se aplica el
     // ajuste de participación esperada, que se calcula a nivel de todo
     // el territorio en la Priorización.)
+    const estrategia = await cargarEstrategia(campanaId);
     const calc = calcularSeccion({
-      votos, listaNominal: seccion.lista_nominal || 0, partidos: partidosDelCandidato(campana),
-      colchonPct: campana.colchon_pct != null ? Number(campana.colchon_pct) : COLCHON_PCT_DEFECTO,
-      comprometidos: promos.si_va,
+      votos, listaNominal: seccion.lista_nominal || 0, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival,
+      colchonPct: estrategia.colchonPct, comprometidos: promos.si_va,
     });
     const votosPartido = calc.votos_propios;
     const deficit = calc.faltan_votos;
@@ -663,16 +664,14 @@ router.get('/municipio/:claveIne', async (req, res) => {
 
       ganador = Object.entries(votosPorPartido).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 
-      // Semáforo: clasificar cada sección según margen del partido de la campaña
+      // Semáforo: cada sección según la ventaja contra el rival más fuerte
+      // 🔧 REHECHO — antes medía contra el 50% y con un solo partido.
+      const estrategiaMun = await cargarEstrategia(campanaId);
       Object.values(porSeccion).forEach((votos) => {
-        const totalSecc = Object.values(votos).reduce((s, v) => s + v, 0);
-        const votosPartido = votos[campana.partido] || 0;
-        const ordenados = Object.entries(votos).sort((a, b) => b[1] - a[1]);
-        const ganadorSecc = ordenados[0]?.[0];
-        const margen = totalSecc > 0 ? (votosPartido / totalSecc * 100 - 50) : 0;
-
-        if (ganadorSecc === campana.partido) semaforo.ganamos++;
-        else if (Math.abs(margen) <= 10) semaforo.disputa++;
+        const c = calcularSeccion({ votos, partidos: estrategiaMun.partidos, partidosRival: estrategiaMun.partidosRival, colchonPct: estrategiaMun.colchonPct });
+        if (c.votos_totales === 0) return;
+        if (Math.abs(c.margen_pts) <= 5) semaforo.disputa++;
+        else if (c.gana) semaforo.ganamos++;
         else semaforo.recuperar++;
       });
     }

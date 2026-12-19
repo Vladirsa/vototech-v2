@@ -5,6 +5,7 @@ import PDFDocument from 'pdfkit';
 import ExcelJS from 'exceljs';
 import Anthropic from '@anthropic-ai/sdk';
 import { query } from '../db/pool.js';
+import { calcularSeccion, cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
 
 const router = Router();
@@ -692,9 +693,13 @@ router.get('/probabilidad', async (req, res) => {
     const votosPorPartido = {};
     historico.rows.forEach((r) => { votosPorPartido[r.partido] = (votosPorPartido[r.partido] || 0) + r.votos; });
     const totalVotosHist = Object.values(votosPorPartido).reduce((a, b) => a + b, 0);
-    const votosPropiosHist = votosPorPartido[campana.partido] || 0;
-    const oponentePrincipal = Object.entries(votosPorPartido).filter(([p]) => p !== campana.partido).sort((a, b) => b[1] - a[1])[0];
-    const votosOponenteHist = oponentePrincipal ? oponentePrincipal[1] : 0;
+    // 🔧 Coalición: votos propios = suma de los partidos del candidato;
+    // el oponente es el rival más fuerte de fuera (o su coalición).
+    const estrategiaProb = await cargarEstrategia(campanaId);
+    const baseHist = calcularSeccion({ votos: votosPorPartido, partidos: estrategiaProb.partidos, partidosRival: estrategiaProb.partidosRival, colchonPct: estrategiaProb.colchonPct });
+    const votosPropiosHist = baseHist.votos_propios;
+    const oponentePrincipal = baseHist.rival_principal ? [baseHist.rival_principal, baseHist.votos_rival] : null;
+    const votosOponenteHist = baseHist.votos_rival;
 
     // ── Promovidos "base" (compromiso fuerte) como aporte de organización territorial ──
     const promosBaseRes = await query(`SELECT COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND comprometido=true`, [campanaId]);
@@ -964,22 +969,24 @@ router.get('/camino-triunfo', async (req, res) => {
   const porSeccion = {};
   hist.rows.forEach((r) => { if (!porSeccion[r.numero]) porSeccion[r.numero] = {}; porSeccion[r.numero][r.partido] = r.votos; });
 
-  let totalSecciones = 0, seccionesGanadas = 0, votosPropiosTotal = 0, votosTotalesGeneral = 0;
-  const perdidas = [];
+  // 🔧 REHECHO — se gana con más votos que el rival más fuerte (no con
+  // 50% + 1), sumando la coalición del candidato.
+  const estrategia = await cargarEstrategia(campanaId);
+  let totalSecciones = 0, seccionesGanadas = 0;
+  const perdidas = []; const votosTerritorio = {};
   Object.entries(porSeccion).forEach(([numero, votos]) => {
-    const total = Object.values(votos).reduce((a, b) => a + b, 0);
-    if (total === 0) return;
+    const c = calcularSeccion({ votos, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival, colchonPct: estrategia.colchonPct });
+    if (c.votos_totales === 0) return;
     totalSecciones++;
-    votosTotalesGeneral += total;
-    const propios = votos[campana.partido] || 0;
-    votosPropiosTotal += propios;
-    const ganador = Object.entries(votos).sort((a, b) => b[1] - a[1])[0][0];
-    if (ganador === campana.partido) { seccionesGanadas++; return; }
-    perdidas.push({ seccion: parseInt(numero), deficit: Math.floor(total / 2) + 1 - propios, votos_totales_seccion: total });
+    Object.entries(votos).forEach(([p, v]) => { votosTerritorio[p] = (votosTerritorio[p] || 0) + v; });
+    if (c.gana) { seccionesGanadas++; return; }
+    perdidas.push({ seccion: parseInt(numero), deficit: c.votos_rival - c.votos_propios + 1, votos_totales_seccion: c.votos_totales });
   });
 
   perdidas.sort((a, b) => a.deficit - b.deficit);
-  const votosNecesariosTotal = Math.floor(votosTotalesGeneral / 2) + 1 - votosPropiosTotal;
+  // En todo el territorio: votos que faltan para rebasar al rival más fuerte
+  const totalTerritorio = calcularSeccion({ votos: votosTerritorio, partidos: estrategia.partidos, partidosRival: estrategia.partidosRival, colchonPct: estrategia.colchonPct });
+  const votosNecesariosTotal = totalTerritorio.gana ? 0 : totalTerritorio.votos_rival - totalTerritorio.votos_propios + 1;
 
   let acumulado = 0, seccionesNecesarias = 0;
   for (const p of perdidas) {
