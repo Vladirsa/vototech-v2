@@ -6,6 +6,7 @@ import { createClient } from '@supabase/supabase-js';
 import { query } from '../db/pool.js';
 import { getIo } from '../io.js';
 import { subirPrivado } from '../lib/almacenamientoPrivado.js';
+import { leerPrivacidadCredencial } from '../lib/privacidadCredencial.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -152,7 +153,9 @@ router.get('/campana/:subdominio', async (req, res) => {
   );
   if (!resultado.rows[0]) return res.status(404).json({ ok: false, error: 'Enlace inválido' });
   if (!resultado.rows[0].activa) return res.status(403).json({ ok: false, error: 'Esta campaña ya no está activa' });
-  res.json({ ok: true, data: { id: resultado.rows[0].id, nombre_candidato: resultado.rows[0].nombre_candidato, partido: resultado.rows[0].partido } });
+  // 🆕 El formulario solo ofrece subir la credencial si la campaña lo encendió (apagado por defecto).
+  const privacidad = await leerPrivacidadCredencial(resultado.rows[0].id);
+  res.json({ ok: true, data: { id: resultado.rows[0].id, nombre_candidato: resultado.rows[0].nombre_candidato, partido: resultado.rows[0].partido, permite_foto_credencial: privacidad.foto_credencial_afiliacion } });
 });
 
 /**
@@ -227,7 +230,12 @@ router.post('/afiliar/:subdominio', limiteAfiliacion, upload.fields([{ name: 'cr
   // "privado" pero el código las subía a una carpeta PÚBLICA con enlace
   // permanente). Solo se aceptan imágenes.
   let credencialFrenteUrl = null, credencialReversoUrl = null;
-  const consintioCredencial = consentimiento_credencial === 'true' || consentimiento_credencial === true;
+  // 🆕 Además del consentimiento de la persona, la campaña debe tener
+  // encendida esta función (apagada por defecto). Si está apagada, las
+  // fotos que lleguen se descartan: no se guardan en ningún lado.
+  const privacidadCredencial = await leerPrivacidadCredencial(campanaId);
+  const consintioCredencial = privacidadCredencial.foto_credencial_afiliacion
+    && (consentimiento_credencial === 'true' || consentimiento_credencial === true);
   const esImagen = (a) => ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'].includes(a?.mimetype);
   if (consintioCredencial) {
     const frente = req.files?.credencial_frente?.[0];

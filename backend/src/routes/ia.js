@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { requiereAuth } from '../middleware/auth.js';
 import { query } from '../db/pool.js';
+import { leerPrivacidadCredencial } from '../lib/privacidadCredencial.js';
 
 const router = Router();
 router.use(requiereAuth);
@@ -91,6 +92,12 @@ Reglas:
  * en cuanto la encontremos, se vuelve a poner un mensaje bonito.
  */
 router.post('/leer-credencial', upload.single('foto'), async (req, res) => {
+  // 🆕 Apagado por defecto: la campaña debe encenderlo en Configuración.
+  // Se revisa ANTES de tocar la foto, para no mandarla a ningún lado.
+  const privacidad = await leerPrivacidadCredencial(req.usuario?.campana_id);
+  if (!privacidad.lectura_credencial_ia) {
+    return res.status(403).json({ ok: false, error: 'La lectura de credencial con IA está apagada en esta campaña. El candidato o el jefe de campaña la pueden encender en Administración → Configuración. Mientras tanto, captura los datos a mano.' });
+  }
   if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ninguna foto' });
 
   let buffer, mediaType;

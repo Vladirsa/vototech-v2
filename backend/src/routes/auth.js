@@ -10,6 +10,7 @@ import speakeasy from 'speakeasy';
 import QRCode from 'qrcode';
 import { query } from '../db/pool.js';
 import { asegurarColumnasEstrategia } from '../lib/numeroParaGanar.js';
+import { leerPrivacidadCredencial, guardarPrivacidadCredencial } from '../lib/privacidadCredencial.js';
 import {
   generarToken, requiereAuth, requiereRol, generarRefreshToken, validarYRotarRefreshToken, revocarRefreshToken,
   firmarTokenTemporal, verificarTokenTemporal, estadoVivo, olvidarEstadoUsuario, revocarSesionesDe } from '../middleware/auth.js';
@@ -806,6 +807,45 @@ router.patch('/mi-campana', requiereAuth, requiereRol('candidato', 'jefe_campana
     valores
   );
   res.json({ ok: true, data: resultado.rows[0], mensaje: '✅ Configuración de la campaña actualizada' });
+});
+
+/**
+ * 🆕 GET /api/auth/privacidad-credencial
+ * Dice si la campaña tiene encendidas las dos funciones que tocan la
+ * credencial para votar. Lo puede leer cualquier usuario de la campaña
+ * (la pantalla de Promovidos lo usa para mostrar u ocultar el botón).
+ */
+router.get('/privacidad-credencial', requiereAuth, async (req, res) => {
+  res.json({ ok: true, data: await leerPrivacidadCredencial(req.usuario.campana_id) });
+});
+
+/**
+ * 🆕 PATCH /api/auth/privacidad-credencial
+ * Enciende o apaga esas funciones. Solo candidato o jefe de campaña.
+ * Para ENCENDER cualquiera hay que mandar acepto_responsabilidad=true:
+ * la campaña reconoce que es la responsable de esos datos.
+ */
+const esquemaPrivacidadCredencial = z.object({
+  foto_credencial_afiliacion: z.boolean().optional(),
+  lectura_credencial_ia: z.boolean().optional(),
+  acepto_responsabilidad: z.boolean().optional(),
+});
+router.patch('/privacidad-credencial', requiereAuth, requiereRol('candidato', 'jefe_campana'), async (req, res) => {
+  const parseado = esquemaPrivacidadCredencial.safeParse(req.body);
+  if (!parseado.success) return res.status(400).json({ ok: false, error: 'Datos inválidos' });
+  const d = parseado.data;
+  const enciendeAlgo = d.foto_credencial_afiliacion === true || d.lectura_credencial_ia === true;
+  if (enciendeAlgo && d.acepto_responsabilidad !== true) {
+    return res.status(400).json({ ok: false, error: 'Para encender esta función debes aceptar que tu campaña es la responsable de esos datos.' });
+  }
+  try {
+    const data = await guardarPrivacidadCredencial(req.usuario.campana_id, req.usuario.sub, d);
+    registrarAcceso(req.usuario.campana_id, req.usuario.sub, 'cambio_privacidad_credencial', req);
+    res.json({ ok: true, data, mensaje: '✅ Privacidad de credencial actualizada' });
+  } catch (e) {
+    console.error('Error guardando privacidad de credencial:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo guardar el cambio. Intenta de nuevo.' });
+  }
 });
 
 /**
