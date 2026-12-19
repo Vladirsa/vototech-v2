@@ -1,11 +1,14 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import CentroMando from './CentroMando';
-import Reportes from './Reportes';
-import Priorizacion from './Priorizacion';
-import EstadisticaProbabilidad from './EstadisticaProbabilidad';
-import BitacoraDiaria from './BitacoraDiaria';
-import CentroDecisiones from './CentroDecisiones';
+// 🆕 VELOCIDAD — cada pestaña se descarga hasta que se abre. Antes,
+// entrar a esta pantalla bajaba las 6 juntas (más de 500 KB) aunque
+// solo se usara una.
+const CentroMando = lazy(() => import('./CentroMando'));
+const Reportes = lazy(() => import('./Reportes'));
+const Priorizacion = lazy(() => import('./Priorizacion'));
+const EstadisticaProbabilidad = lazy(() => import('./EstadisticaProbabilidad'));
+const BitacoraDiaria = lazy(() => import('./BitacoraDiaria'));
+const CentroDecisiones = lazy(() => import('./CentroDecisiones'));
 import api from '../lib/api';
 
 /**
@@ -98,12 +101,14 @@ export default function InteligenciaElectoral() {
         </div>
 
         <div>
+          <Suspense fallback={<div className="min-h-[200px] flex items-center justify-center text-slate-500 text-sm">⏳ Cargando...</div>}>
           {tab === 'centro-mando' && <CentroMando />}
           {tab === 'reportes' && <Reportes />}
           {tab === 'priorizacion' && <Priorizacion />}
           {tab === 'estadistica-probabilidad' && <EstadisticaProbabilidad />}
           {tab === 'bitacora' && <BitacoraDiaria />}
           {tab === 'centro-decisiones' && <CentroDecisiones embed />}
+          </Suspense>
         </div>
       </div>
     </div>
