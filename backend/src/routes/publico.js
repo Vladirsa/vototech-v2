@@ -7,6 +7,7 @@ import { query } from '../db/pool.js';
 import { getIo } from '../io.js';
 import { subirPrivado } from '../lib/almacenamientoPrivado.js';
 import { leerPrivacidadCredencial } from '../lib/privacidadCredencial.js';
+import { quitarDeListaNoRegistrar } from '../lib/bajaDatos.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -257,6 +258,10 @@ router.post('/afiliar/:subdominio', limiteAfiliacion, upload.fields([{ name: 'cr
     [campanaId, nombre.trim(), telefonoLimpio, calle || null, lat || null, lng || null, seccionId,
      consintioCredencial, credencialFrenteUrl, credencialReversoUrl]
   );
+
+  // 🆕 Si esta persona había pedido antes que se borraran sus datos y
+  // ahora ella misma se registra de nuevo, sale de la lista de no registrar.
+  await quitarDeListaNoRegistrar(campanaId, telefonoLimpio);
 
   getIo().to(`campana:${campanaId}`).emit('nuevo_afiliado', { id: resultado.rows[0].id, nombre: nombre.trim() });
   res.status(201).json({ ok: true, mensaje: `¡Gracias ${nombre.trim()}! Tu registro fue recibido correctamente.` });

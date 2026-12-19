@@ -7,6 +7,7 @@ import { encontrarSeccionRealDelPunto } from '../lib/geoUtils.js';
 import { alcanceDe, dentroDeAlcance, filtroAlcance } from '../lib/alcance.js';
 import { soloVeLoPropio, ROLES_COORDINACION, ROLES_MANDO, usuarioEsDeMiCampana } from '../lib/pertenencia.js';
 import { requiereRol } from '../middleware/auth.js';
+import { darDeBajaPromovido, estaEnListaNoRegistrar, huellaTelefono, huellasNoRegistrar, MOTIVOS_BAJA } from '../lib/bajaDatos.js';
 
 /**
  * 🔒 ¿Puede este usuario tocar a ESTE promovido? Coordinadores y
@@ -383,6 +384,11 @@ router.post('/', async (req, res) => {
   }
 
   try {
+    // 🆕 Si esta persona pidió que se borraran sus datos, no se vuelve a capturar.
+    if (d.telefono && await estaEnListaNoRegistrar(req.usuario.campana_id, d.telefono)) {
+      return res.status(409).json({ ok: false, no_registrar: true, error: 'Esta persona pidió que se borraran sus datos de la campaña. No se puede volver a registrar. Si ella misma quiere regresar, puede hacerlo desde el enlace público de afiliación.' });
+    }
+
     // ── DETECCIÓN DE DUPLICADOS ──────────────────────────────
     // Se busca primero por CURP (identificador único real), y si no
     // viene CURP, por nombre + teléfono dentro de la misma campaña.
@@ -720,13 +726,16 @@ router.post('/importar', requiereRol(...ROLES_MANDO), async (req, res) => {
     return res.status(400).json({ ok: false, error: 'Se requiere una lista de 1 a 5000 registros' });
   }
 
-  let importados = 0, duplicados = 0, errores = 0;
+  let importados = 0, duplicados = 0, errores = 0, bloqueados = 0;
+  // 🆕 Personas que pidieron que se borraran sus datos: no se vuelven a subir.
+  const noRegistrar = await huellasNoRegistrar(req.usuario.campana_id);
   for (const fila of filas) {
     const parseado = esquemaFilaImportar.safeParse(fila);
     if (!parseado.success) { errores++; continue; }
     const d = parseado.data;
 
     try {
+      if (d.telefono && noRegistrar.size > 0 && noRegistrar.has(huellaTelefono(req.usuario.campana_id, d.telefono))) { bloqueados++; continue; }
       // Misma lógica de duplicados que el registro individual — no
       // crear dos veces a la misma persona si ya existía.
       let duplicado = null;
@@ -762,11 +771,42 @@ router.post('/importar', requiereRol(...ROLES_MANDO), async (req, res) => {
   await registrarAuditoria({
     campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,
     accion: 'crear', tabla: 'promovidos_importacion', registroId: null,
-    detalle: { total_filas: filas.length, importados, duplicados, errores },
+    detalle: { total_filas: filas.length, importados, duplicados, errores, bloqueados },
     ip: req.ip,
   });
 
-  res.json({ ok: true, importados, duplicados, errores, total: filas.length });
+  res.json({ ok: true, importados, duplicados, errores, bloqueados, total: filas.length });
+});
+
+/**
+ * 🆕 DELETE /api/promovidos/:id
+ * Baja de datos de una persona: borra su registro, sus notas y las
+ * fotos de su credencial. No se puede deshacer. Solo mandos de campaña.
+ * Cuerpo: { motivo: 'solicitud_titular' | 'duplicado' | 'error_captura' }
+ * Con 'solicitud_titular' la persona queda en la lista de no volver a
+ * registrar (ver lib/bajaDatos.js).
+ */
+router.delete('/:id', requiereRol(...ROLES_MANDO), async (req, res) => {
+  const motivo = String(req.body?.motivo || '');
+  if (!MOTIVOS_BAJA[motivo]) {
+    return res.status(400).json({ ok: false, error: 'Indica el motivo de la baja.' });
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(req.params.id)) return res.status(404).json({ ok: false, error: 'No encontrado' });
+  try {
+    const resultado = await darDeBajaPromovido({
+      campanaId: req.usuario.campana_id, promovidoId: req.params.id, motivo, usuario: req.usuario, ip: req.ip,
+    });
+    if (!resultado) return res.status(404).json({ ok: false, error: 'No encontrado' });
+    res.json({
+      ok: true, data: resultado,
+      mensaje: resultado.fotos_con_error > 0
+        ? 'Se borraron los datos de la persona, pero no se pudo borrar alguna foto de su credencial. Avisa a soporte.'
+        : '✅ Se borraron los datos de la persona',
+    });
+  } catch (e) {
+    console.error('Error en baja de datos:', e);
+    res.status(500).json({ ok: false, error: 'No se pudieron borrar los datos. Intenta de nuevo.' });
+  }
 });
 
 export default router;
