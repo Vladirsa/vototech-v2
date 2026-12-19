@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { filtroAlcance } from '../lib/alcance.js';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
+import { ROLES_COORDINACION } from '../lib/pertenencia.js';
 import { asegurarColumnasEstrategia, calcularSeccion, cargarEstrategia, factorDeParticipacion, FACTOR_CUMPLIMIENTO } from '../lib/numeroParaGanar.js';
 
 const router = Router();
@@ -24,7 +25,7 @@ router.use(requiereAuth);
  * días, más urgente se vuelve cerrar el déficit en las secciones
  * críticas (el ritmo diario necesario sube).
  */
-router.get('/', async (req, res) => {
+const manejarPriorizacion = async (req, res) => {
   const campanaId = req.usuario.campana_id;
   const diasParam = parseInt(req.query.dias) || null;
 
@@ -240,6 +241,108 @@ router.get('/', async (req, res) => {
   } catch (e) {
     console.error('Error en priorización:', e);
     res.status(500).json({ ok: false, error: 'Error calculando priorización' });
+  }
+};
+router.get('/', manejarPriorizacion);
+
+/**
+ * 🆕 GET /api/priorizacion/metas-equipo
+ * Reparte la META DE PROMOVIDOS de cada sección (sale del número para
+ * ganar) entre las personas asignadas a esa sección, y la compara con
+ * los comprometidos que cada quien ha capturado ahí.
+ *
+ * Antes cada persona tenía una "meta diaria" suelta, sin relación con
+ * lo que su sección necesita para ganar. Reglas:
+ *  - La meta de la sección se divide en partes iguales entre su equipo.
+ *  - A cada persona se le cuentan los comprometidos ("sí va") que ELLA
+ *    registró en ESA sección.
+ *  - Las secciones prioritarias sin nadie asignado se listan aparte.
+ * Solo lo ven coordinadores y mandos.
+ */
+router.get('/metas-equipo', async (req, res) => {
+  if (!ROLES_COORDINACION.includes(req.usuario.rol)) {
+    return res.status(403).json({ ok: false, error: 'Solo coordinadores y mandos pueden ver las metas del equipo.' });
+  }
+  const campanaId = req.usuario.campana_id;
+  try {
+    // Mismo cálculo que la Priorización, para que las metas coincidan.
+    const captura = { codigo: 200, cuerpo: null, status(c) { this.codigo = c; return this; }, json(b) { this.cuerpo = b; return this; } };
+    await manejarPriorizacion(req, captura);
+    if (captura.codigo !== 200 || !captura.cuerpo?.ok) return res.status(captura.codigo).json(captura.cuerpo);
+    const secciones = captura.cuerpo.data || [];
+    const dias = captura.cuerpo.dias_restantes || null;
+    const porNumero = new Map(secciones.map((s) => [s.seccion, s]));
+
+    const [asignaciones, capturas] = await Promise.all([
+      query(
+        `SELECT z.usuario_id, u.nombre, u.rol, u.puesto, s.numero AS seccion
+         FROM zonas_asignadas z
+         JOIN usuarios u ON u.id = z.usuario_id AND u.campana_id = z.campana_id
+         JOIN secciones s ON s.id = z.seccion_id
+         WHERE z.campana_id = $1 AND COALESCE(u.activo, true) = true`,
+        [campanaId]
+      ),
+      query(
+        `SELECT p.registrado_por AS usuario_id, s.numero AS seccion, COUNT(*)::int AS comprometidos
+         FROM promovidos p JOIN secciones s ON s.id = p.seccion_id
+         WHERE p.campana_id = $1 AND p.comprometido = true
+         GROUP BY p.registrado_por, s.numero`,
+        [campanaId]
+      ),
+    ]);
+
+    const equipoPorSeccion = new Map();
+    asignaciones.rows.forEach((a) => {
+      if (!porNumero.has(a.seccion)) return; // sección fuera del territorio o sin datos históricos
+      if (!equipoPorSeccion.has(a.seccion)) equipoPorSeccion.set(a.seccion, []);
+      equipoPorSeccion.get(a.seccion).push(a);
+    });
+    const hechos = new Map(capturas.rows.map((c) => [`${c.usuario_id}|${c.seccion}`, c.comprometidos]));
+
+    const personas = new Map();
+    for (const [numero, equipo] of equipoPorSeccion) {
+      const sec = porNumero.get(numero);
+      const parte = Math.ceil(sec.meta_promovidos / equipo.length);
+      equipo.forEach((a) => {
+        if (!personas.has(a.usuario_id)) personas.set(a.usuario_id, { id: a.usuario_id, nombre: a.nombre, rol: a.rol, puesto: a.puesto, secciones: [], meta: 0, comprometidos: 0 });
+        const p = personas.get(a.usuario_id);
+        const suyos = hechos.get(`${a.usuario_id}|${numero}`) || 0;
+        p.secciones.push({ seccion: numero, prioridad: sec.prioridad, meta: parte, comprometidos: suyos, compartida_entre: equipo.length });
+        p.meta += parte; p.comprometidos += suyos;
+      });
+    }
+    const lista = [...personas.values()].map((p) => {
+      const faltan = Math.max(0, p.meta - p.comprometidos);
+      return {
+        ...p,
+        secciones: p.secciones.sort((a, b) => a.seccion - b.seccion),
+        faltan,
+        avance_pct: p.meta > 0 ? +Math.min(100, (p.comprometidos / p.meta) * 100).toFixed(1) : 0,
+        ritmo_diario_necesario: dias ? +(faltan / dias).toFixed(1) : null,
+      };
+    }).sort((a, b) => a.avance_pct - b.avance_pct || b.faltan - a.faltan);
+
+    const sinEquipo = secciones
+      .filter((s) => ['disputa', 'critica', 'recuperable'].includes(s.prioridad) && !equipoPorSeccion.has(s.seccion))
+      .map((s) => ({ seccion: s.seccion, prioridad: s.prioridad, meta_promovidos: s.meta_promovidos, numero_para_ganar: s.numero_para_ganar }))
+      .sort((a, b) => b.meta_promovidos - a.meta_promovidos);
+
+    res.json({
+      ok: true,
+      dias_restantes: dias,
+      resumen: {
+        personas_con_meta: lista.length,
+        meta_total_repartida: lista.reduce((a, p) => a + p.meta, 0),
+        comprometidos_total: lista.reduce((a, p) => a + p.comprometidos, 0),
+        secciones_con_equipo: equipoPorSeccion.size,
+        secciones_prioritarias_sin_equipo: sinEquipo.length,
+      },
+      data: lista,
+      secciones_sin_equipo: sinEquipo.slice(0, 200),
+    });
+  } catch (e) {
+    console.error('Error en metas del equipo:', e);
+    res.status(500).json({ ok: false, error: 'No se pudieron calcular las metas del equipo' });
   }
 });
 
