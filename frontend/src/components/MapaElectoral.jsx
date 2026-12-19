@@ -184,6 +184,22 @@ function capasDeTerritorioDisponibles(territorioTipo) {
   if (territorioTipo === 'distrito_federal') return ['secciones', 'municipio', 'distrito_local'];
   return ['secciones', 'municipio', 'distrito_local', 'distrito_federal', 'senaduria'];
 }
+// 🆕 Tipo de sección según TODAS las elecciones cargadas.
+const NOMBRE_TIPO_COMPETENCIA = { bastion: '🟢 Bastión', ventaja: '🟡 Ventaja', disputa: '⚪ Disputa' };
+function InsigniaCompetencia({ c }) {
+  const nombre = (p) => PARTIDOS[p]?.nombre || p?.toUpperCase();
+  return (
+    <div className="bg-slate-800/60 rounded-lg p-2.5">
+      <div className="text-[10px] font-bold text-slate-500 uppercase mb-1">🧭 Competencia histórica ({c.n} elecciones)</div>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-black text-white">{NOMBRE_TIPO_COMPETENCIA[c.t] || c.t}</span>
+        <span className="text-[10px] text-slate-400">margen promedio {c.m} pts</span>
+      </div>
+      <div className="text-[10px] text-slate-400 mt-0.5">Más votado: {c.s.map(nombre).join(' → ')}</div>
+    </div>
+  );
+}
+
 // 🆕 Perfil de la sección: Censo INEGI 2020 + lista nominal por sexo (INE).
 // Solo muestra lo que venga en los datos; si falta un dato, no aparece.
 function PerfilDemografico({ d }) {
@@ -428,6 +444,15 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
   }, [promovidosConPosicion, filtroPartido]);
   const [modoColoreado, setModoColoreado] = useState('partido');
   const [prioridadPorSeccion, setPrioridadPorSeccion] = useState({});
+  // 🆕 Competencia histórica: cada sección clasificada con TODAS las
+  // elecciones cargadas (bastión / ventaja / disputa). Se pide una vez.
+  const [competencia, setCompetencia] = useState({});
+  const [eleccionesCompetencia, setEleccionesCompetencia] = useState([]);
+  useEffect(() => {
+    api.get('/priorizacion/competencia')
+      .then(r => { setCompetencia(r.data.data || {}); setEleccionesCompetencia(r.data.elecciones || []); })
+      .catch(() => { setCompetencia({}); setEleccionesCompetencia([]); });
+  }, [estadoId]);
   const [densidadPorSeccion, setDensidadPorSeccion] = useState({});
   // 🆕 Total real de promovidos — incluye a los que no tienen sección
   // vinculada. Antes, este panel sumaba SOLO lo que aparecía en
@@ -939,7 +964,13 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
       opacidad = esTerritorioActivo ? Math.min(0.95, intensidadTerritorial + 0.25) : intensidadTerritorial;
     }
     if (modoCapa === 'secciones') {
-      if (coloreadoActivo && modoColoreado === 'prioridad') {
+      if (coloreadoActivo && modoColoreado === 'competencia') {
+        const c = competencia[num];
+        if (c) {
+          if (c.t === 'disputa') { colorRelleno = '#cbd5e1'; opacidad = 0.7; }
+          else { colorRelleno = PARTIDOS[c.g]?.color || '#64748b'; opacidad = c.t === 'bastion' ? 0.8 : 0.35; }
+        } else { opacidad = 0.08; }
+      } else if (coloreadoActivo && modoColoreado === 'prioridad') {
         const prio = prioridadPorSeccion[num];
         if (prio) { colorRelleno = COLOR_PRIORIDAD[prio.prioridad] || colorRelleno; opacidad = 0.55; }
       } else if (coloreadoActivo && modoColoreado === 'campana') {
@@ -1022,7 +1053,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     });
   }, [
     anio, resultados, modoColoreado, coloreadoActivo,
-    prioridadPorSeccion, densidadPorSeccion,
+    prioridadPorSeccion, densidadPorSeccion, competencia,
     mostrarCobertura, coberturaClasificacion,
     capaPulso, seccionesActivas7d, seccionActiva,
     modoSectorizacion, seccionesSeleccionadas, seccionAsignadaA,
@@ -1553,6 +1584,10 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
               className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'prioridad' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
               🎯 Por prioridad
             </button>
+            <button onClick={() => setModoColoreado('competencia')}
+              className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'competencia' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
+              🧭 Competencia
+            </button>
             <button onClick={() => setModoColoreado('campana')}
               className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold ${modoColoreado === 'campana' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
               🗳️ Campaña {anioCampana || ''}
@@ -1672,6 +1707,17 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
             </div>
           )}
         </div>
+        {coloreadoActivo && modoColoreado === 'competencia' && (
+          <div className="p-3 pt-0 space-y-1.5">
+            <p className="text-[9px] text-slate-500">Con {eleccionesCompetencia.length || 'todas las'} elecciones cargadas{eleccionesCompetencia.length ? `: ${eleccionesCompetencia.join(', ')}` : ''}.</p>
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-300 font-semibold"><span className="w-4 h-4 rounded-full flex-shrink-0 shadow" style={{ background: '#8B0000' }} />Bastión: mismo partido en todas, margen 15+ pts (color fuerte)</div>
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-300 font-semibold"><span className="w-4 h-4 rounded-full flex-shrink-0 shadow opacity-40" style={{ background: '#8B0000' }} />Ventaja: mismo partido, margen 5–15 pts (color claro)</div>
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-300 font-semibold"><span className="w-4 h-4 rounded-full flex-shrink-0 shadow" style={{ background: '#cbd5e1' }} />Disputa: cambió de partido o margen menor a 5 pts</div>
+            <p className="text-[9px] text-slate-500">El color es el del partido más votado en esa sección.</p>
+            <a href={`/diagnostico${territorioTipo === 'municipio' && territorioId ? `/${territorioId}` : ''}`} target="_blank" rel="noreferrer"
+              className="block text-center mt-1 py-1.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold">📄 Diagnóstico electoral (PDF)</a>
+          </div>
+        )}
         {coloreadoActivo && modoColoreado === 'prioridad' && (
           <div className="p-3 pt-0 space-y-1.5">
             {Object.entries(LABEL_PRIORIDAD).map(([k, label]) => (
@@ -1767,6 +1813,7 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
                   <div className="bg-slate-800/60 rounded-lg p-2.5 text-center"><div className="text-base font-black text-indigo-400">{fichaTecnica.participacion_pct != null ? `${fichaTecnica.participacion_pct}%` : 'N/D'}</div><div className="text-[8px] text-slate-500">Participación</div></div>
                 </div>
               </div>
+              {competencia[fichaTecnica.seccion] && <InsigniaCompetencia c={competencia[fichaTecnica.seccion]} />}
               {fichaTecnica.demografia && <PerfilDemografico d={fichaTecnica.demografia} />}
               {fichaTecnica.anio_historico && modoColoreado !== 'campana' ? (
                 <div className="bg-slate-800/60 rounded-lg p-2.5">
@@ -1987,6 +2034,8 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
                         className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'partido' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🏛️ Partido</button>
                       <button onClick={() => setModoColoreado('prioridad')}
                         className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'prioridad' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🎯 Prioridad</button>
+                      <button onClick={() => setModoColoreado('competencia')}
+                        className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'competencia' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🧭 Compet.</button>
                       <button onClick={() => setModoColoreado('campana')}
                         className={`flex-1 py-2 rounded-lg text-xs font-bold ${modoColoreado === 'campana' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🗳️ Campaña {anioCampana || ''}</button>
                     </div>
