@@ -32,7 +32,7 @@ const combinacionesDeCoalicion = (partidos) => {
   return combos.sort((a, b) => b.length - a.length).map((g) => g.join('+'));
 };
 const nombreClave = (clave) => (clave === 'no_registrados' ? 'No registrados' : clave === 'independiente' ? 'Independiente' : String(clave).split('+').map((x) => x.toUpperCase()).join(' + '));
-const CLAVE_ESTRATEGIA = 'vototech_coaliciones';
+const CLAVE_ESTRATEGIA = 'vototech_formato_acta';
 // Roles que pueden ver "Avance en vivo" — el conteo agregado de TODA
 // la campaña en tiempo real es lo más sensible que existe en Día D.
 const ROLES_AVANCE_EN_VIVO = ['candidato', 'jefe_campana', 'coord_general'];
@@ -66,6 +66,8 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
     try {
       const formData = new FormData();
       formData.append('foto', archivo);
+      // 🆕 Se le dice a la IA qué renglones tiene el acta de esta campaña.
+      formData.append('claves', JSON.stringify([...formato.partidos, ...combosActa, ...extrasActa]));
       const { data } = await api.post('/ia/leer-acta', formData, { headers: { 'Content-Type': 'multipart/form-data' } });
       // SOLO se sugiere — nunca se guarda automático. La persona ve
       // los números pre-llenados y debe revisarlos antes de guardar,
@@ -80,22 +82,27 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
     if (inputOCR.current) inputOCR.current.value = '';
   };
 
-  // 🆕 Coaliciones de la campaña (la propia y la del rival), para mostrar
-  // sus casillas de combinación. Se guardan en el celular para que el
-  // formulario salga completo aunque no haya señal en la casilla.
-  const [coaliciones, setCoaliciones] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(CLAVE_ESTRATEGIA) || 'null') || { propia: [], rival: [] }; } catch { return { propia: [], rival: [] }; }
+  // 🆕 Formato del acta de ESTA campaña: sus partidos (con los locales
+  // del estado), las combinaciones de coalición y los renglones extra.
+  // Se guarda en el celular para que el formulario salga completo
+  // aunque no haya señal en la casilla.
+  const [formato, setFormato] = useState(() => {
+    try {
+      const g = JSON.parse(localStorage.getItem(CLAVE_ESTRATEGIA) || 'null');
+      if (g?.partidos?.length) return g;
+    } catch { /* guardado dañado: se usa el formato básico */ }
+    return { partidos: PARTIDOS, combos: [], extras: ['independiente', 'no_registrados'] };
   });
   useEffect(() => {
-    api.get('/auth/mi-campana').then((r) => {
-      const d = r.data?.data || {};
-      const propia = d.coalicion?.length ? [d.partido, ...d.coalicion].filter(Boolean) : [];
-      const nuevas = { propia, rival: d.coalicion_rival?.length > 1 ? d.coalicion_rival : [] };
-      setCoaliciones(nuevas);
-      try { localStorage.setItem(CLAVE_ESTRATEGIA, JSON.stringify(nuevas)); } catch { /* sin espacio: no pasa nada */ }
+    api.get('/dia-eleccion/claves-acta').then((r) => {
+      const d = r.data?.data;
+      if (!d?.partidos?.length) return;
+      setFormato(d);
+      try { localStorage.setItem(CLAVE_ESTRATEGIA, JSON.stringify(d)); } catch { /* sin espacio: no pasa nada */ }
     }).catch(() => {});
   }, []);
-  const combosActa = [...combinacionesDeCoalicion(coaliciones.propia), ...combinacionesDeCoalicion(coaliciones.rival)];
+  const combosActa = formato.combos || [];
+  const extrasActa = formato.extras || [];
 
   const guardar = async (soloIniciar = false) => {
     if (!seccion) return;
@@ -175,7 +182,7 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
           rápido en la casilla. Ahora son más grandes, en blanco y
           negritas, del mismo tamaño que usa "Avance en vivo". */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-        {PARTIDOS.map((p) => (
+        {formato.partidos.map((p) => (
           <div key={p}>
             <label className="text-xs text-white uppercase font-extrabold block mb-0.5">{p}</label>
             <input type="number" min={0} value={votos[p] || ''} onChange={(e) => setVotos({ ...votos, [p]: parseInt(e.target.value) || 0 })}
@@ -205,7 +212,7 @@ function FormularioCaptura({ onGuardado, bloqueada }) {
 
       {/* 🆕 Las otras dos casillas del acta, para que la suma cuadre */}
       <div className="grid grid-cols-2 gap-2.5">
-        {['independiente', 'no_registrados'].map((c) => (
+        {extrasActa.map((c) => (
           <div key={c}>
             <label className="text-[11px] text-slate-300 font-bold block mb-0.5">{nombreClave(c)}</label>
             <input type="number" min={0} inputMode="numeric" value={votos[c] || ''} onChange={(e) => setVotos({ ...votos, [c]: parseInt(e.target.value) || 0 })}
@@ -532,6 +539,34 @@ export default function DiaEleccion() {
                       Es la suma de las casillas que ya reportaron ({conteoRapido.porcentaje_reportado}%), no una proyección del resultado final. Las casillas que faltan pueden cambiarlo.
                     </p>
                   )}
+                </div>
+              );
+            })()}
+
+            {/* 🆕 Estimación del resultado final con lo reportado hasta ahora */}
+            {conteoRapido.estimacion && conteoRapido.es_suma_parcial && (() => {
+              const e = conteoRapido.estimacion;
+              if (!e.disponible) {
+                return (
+                  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
+                    <div className="text-xs font-bold text-white">📈 Estimación del resultado final</div>
+                    <p className="text-[11px] text-slate-400 mt-1">Todavía no se puede estimar. {e.motivo}</p>
+                  </div>
+                );
+              }
+              const estilo = { ventaja: ['border-emerald-500/40 bg-emerald-500/10', 'text-emerald-400', 'Apunta a que ganas'], desventaja: ['border-red-500/40 bg-red-500/10', 'text-red-400', 'Apunta a que pierdes'], cerrado: ['border-amber-500/40 bg-amber-500/10', 'text-amber-300', 'Demasiado cerrado para decir'] }[e.lectura];
+              return (
+                <div className={`rounded-xl p-4 border ${estilo[0]}`}>
+                  <div className="text-xs font-bold text-white">📈 Estimación del resultado final</div>
+                  <div className={`text-lg font-black mt-1 ${estilo[1]}`}>{estilo[2]}</div>
+                  <div className="text-sm text-slate-200 mt-1">
+                    Tú {e.pct_candidato}% · Rival {e.pct_rival}% · diferencia {e.diferencia_pts > 0 ? '+' : ''}{e.diferencia_pts} puntos
+                    {e.margen_error_pts != null ? ` (puede variar ±${e.margen_error_pts})` : ''}
+                  </div>
+                  <p className="text-[11px] text-slate-400 mt-2">
+                    Calculada con {e.secciones_usadas} de {e.secciones_territorio} secciones que ya reportaron todas sus casillas, comparando cada una contra lo que votó en {e.anio_referencia}.
+                    Es una estimación, no un resultado: el oficial es el del cómputo de la autoridad electoral.
+                  </p>
                 </div>
               );
             })()}
