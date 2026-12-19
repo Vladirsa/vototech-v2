@@ -184,7 +184,7 @@ router.post('/', async (req, res) => {
   // caiga de verdad dentro de esa sección — igual que en Promovidos.
   let alertaSeccionNoCoincide = null;
   if (seccionId && d.lat && d.lng) {
-    const seccionReal = encontrarSeccionRealDelPunto(d.lat, d.lng);
+    const seccionReal = await encontrarSeccionRealDelPunto(d.lat, d.lng, { estadoId: req.usuario.estado_id, seccionId });
     if (seccionReal && seccionReal !== d.seccion_numero) {
       alertaSeccionNoCoincide = `⚠️ Escribiste sección ${d.seccion_numero}, pero el punto que marcaste en el mapa cae geográficamente en la sección ${seccionReal}. Revisa cuál es la correcta.`;
     }

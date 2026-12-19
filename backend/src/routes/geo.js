@@ -20,6 +20,15 @@ let cacheManzanas = null;
 
 router.get('/manzanas/:seccion', (req, res) => {
   try {
+    // 🔧 Las manzanas solo existen para Tlaxcala (estado 29) y se buscan
+    // por número de sección. Sin este candado, la sección 155 de otro
+    // estado recibía las manzanas de la sección 155 de Tlaxcala.
+    // La app manda ?estado=; las versiones viejas que no lo mandan
+    // siguen como antes.
+    if (req.query.estado !== undefined && parseInt(req.query.estado, 10) !== 29) {
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.json({ ok: true, data: { type: 'FeatureCollection', features: [] }, sin_manzanas: true });
+    }
     if (!cacheManzanas) {
       const rutaArchivo = path.join(__dirname, '../db/manzanas_tlaxcala.json');
       cacheManzanas = JSON.parse(fs.readFileSync(rutaArchivo, 'utf-8'));
@@ -119,6 +128,12 @@ router.get('/municipios/:estadoId', async (req, res) => {
 
 router.get('/localidades/:estadoId', (req, res) => {
   try {
+    // 🔧 Solo hay localidades cargadas de Tlaxcala. Antes se devolvían
+    // las de Tlaxcala sin importar qué estado se pidiera.
+    if (parseInt(req.params.estadoId, 10) !== 29) {
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.json({ ok: true, data: [] });
+    }
     if (!cacheLocalidades) {
       const rutaArchivo = path.join(__dirname, '../db/localidades_tlaxcala.json');
       cacheLocalidades = JSON.parse(fs.readFileSync(rutaArchivo, 'utf-8'));

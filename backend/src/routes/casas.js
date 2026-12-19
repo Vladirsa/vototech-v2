@@ -104,6 +104,10 @@ router.get('/:seccion/:manzana', async (req, res) => {
 
     // Si no existen todavía para esta campaña, generarlas del polígono real
     if (casas.rows.length === 0) {
+      // 🔧 Las manzanas solo existen para Tlaxcala (estado 29). En otro
+      // estado no se generan casas: antes se usaban, por error, las
+      // manzanas de la sección de Tlaxcala con el mismo número.
+      if (parseInt(req.usuario.estado_id, 10) !== 29) return res.json({ ok: true, data: [], sin_manzanas: true });
       const manzanasData = cargarManzanas();
       const featuresSeccion = manzanasData[seccion] || [];
       const mz = featuresSeccion.find((f) => f.properties.manzana === parseInt(manzana));

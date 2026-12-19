@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import Anthropic from '@anthropic-ai/sdk';
 import { query } from '../db/pool.js';
+import { nombreDelEstado } from '../lib/geoUtils.js';
 import { requiereAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -160,6 +161,7 @@ const esquemaRedactarIA = z.object({
 });
 
 router.post('/redactar-ia', async (req, res) => {
+  const estadoNombre = await nombreDelEstado(req.usuario.estado_id); // 🔧 antes decía siempre "Tlaxcala"
   const parseado = esquemaRedactarIA.safeParse(req.body);
   if (!parseado.success) return res.status(400).json({ ok: false, error: parseado.error.errors[0].message });
   const d = parseado.data;
@@ -174,7 +176,7 @@ router.post('/redactar-ia', async (req, res) => {
       max_tokens: 1500,
       messages: [{
         role: 'user',
-        content: `Eres asistente de redacción jurídica para una campaña electoral en México (Tlaxcala). ${config.instruccion}
+        content: `Eres asistente de redacción jurídica para una campaña electoral en México${estadoNombre ? ` (${estadoNombre})` : ''}. ${config.instruccion}
 
 Candidato/campaña: ${campana?.nombre_candidato || '[NOMBRE DEL CANDIDATO]'} (${campana?.tipo_eleccion || 'campaña local'})
 

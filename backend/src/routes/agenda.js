@@ -7,7 +7,7 @@ import ExcelJS from 'exceljs';
 import { createClient } from '@supabase/supabase-js';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
-import { encontrarSeccionRealDelPunto } from '../lib/geoUtils.js';
+import { encontrarSeccionRealDelPunto, nombreDelEstado } from '../lib/geoUtils.js';
 import { eventoEsDeMiCampana, usuarioEsDeMiCampana, nombreArchivoSeguro } from '../lib/pertenencia.js';
 
 const router = Router();
@@ -125,7 +125,7 @@ router.post('/', async (req, res) => {
   // 🆕 Misma validación geográfica que Promovidos y Activos.
   let alertaSeccionNoCoincide = null;
   if (seccionId && d.lat && d.lng) {
-    const seccionReal = encontrarSeccionRealDelPunto(d.lat, d.lng);
+    const seccionReal = await encontrarSeccionRealDelPunto(d.lat, d.lng, { estadoId: req.usuario.estado_id, seccionId });
     if (seccionReal && seccionReal !== d.seccion_numero) {
       alertaSeccionNoCoincide = `⚠️ Escribiste sección ${d.seccion_numero}, pero el lugar que marcaste cae geográficamente en la sección ${seccionReal}. Revisa cuál es la correcta.`;
     }
@@ -371,6 +371,7 @@ router.get('/compromisos-pendientes', async (req, res) => {
 });
 
 router.get('/exportar-ine', async (req, res) => {
+  const estadoNombre = await nombreDelEstado(req.usuario.estado_id); // 🔧 antes decía siempre "Tlaxcala"
   const { fecha_inicio, fecha_fin } = req.query;
   let filtroFecha = '';
   const params = [req.usuario.campana_id];
@@ -416,7 +417,7 @@ router.get('/exportar-ine', async (req, res) => {
       resp_nombres: e.responsable_nombres || '',
       resp_paterno: e.responsable_apellido_paterno || '',
       resp_materno: e.responsable_apellido_materno || '',
-      entidad: 'Tlaxcala',
+      entidad: estadoNombre,
       municipio: e.municipio || '',
       distrito_local: e.distrito_local || '',
       distrito_federal: e.distrito_federal || '',

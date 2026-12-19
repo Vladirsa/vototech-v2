@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, HeadingLevel } from 'docx';
 import { query } from '../db/pool.js';
+import { nombreDelEstado } from '../lib/geoUtils.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
 // 🔒 Además del rol, se revisa el módulo: un Coord. General cuyo puesto
 // es solo "Finanzas" ya no puede bajar el padrón de promovidos, etc.
@@ -341,6 +342,7 @@ router.get('/comprobantes-pdf', requiereRol(...ROLES_EXPORT), requiereModulo('fi
  * antes de imprimir/firmar.
  */
 router.get('/oficio-word', requiereRol(...ROLES_EXPORT), requiereModulo('finanzas'), async (req, res) => {
+  const estadoNombre = await nombreDelEstado(req.usuario.estado_id); // 🔧 antes decía siempre "Tlaxcala"
   const campana = await query(
     `SELECT nombre_candidato, tipo_eleccion, tope_gasto_ople,
             (SELECT COALESCE(SUM(monto),0) FROM gastos_campana WHERE campana_id=campanas.id) as total_gastado
@@ -359,7 +361,7 @@ router.get('/oficio-word', requiereRol(...ROLES_EXPORT), requiereModulo('finanza
       properties: {},
       children: [
         new Paragraph({ text: 'OFICIO DE ENTREGA DE COMPROBANTES DE CAMPAÑA', heading: HeadingLevel.HEADING_1, alignment: AlignmentType.CENTER, spacing: { after: 400 } }),
-        parrafo(`Tlaxcala, Tlaxcala, a ${fecha}.`),
+        parrafo(`${estadoNombre || '________________'}, a ${fecha}.`),
         parrafo(''),
         parrafo('A quien corresponda:'),
         parrafo(''),

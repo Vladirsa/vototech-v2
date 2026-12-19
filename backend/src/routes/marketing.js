@@ -7,6 +7,7 @@ import crypto from 'crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import { createClient } from '@supabase/supabase-js';
 import { query } from '../db/pool.js';
+import { nombreDelEstado } from '../lib/geoUtils.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
 import { enviarPushMasivo } from './push.js';
 
@@ -421,6 +422,7 @@ const esquemaGenerarIA = z.object({
 });
 
 router.post('/generar-contenido-ia', async (req, res) => {
+  const estadoNombre = await nombreDelEstado(req.usuario.estado_id); // 🔧 antes decía siempre "Tlaxcala"
   const parseado = esquemaGenerarIA.safeParse(req.body);
   if (!parseado.success) return res.status(400).json({ ok: false, error: parseado.error.errors[0].message });
   const d = parseado.data;
@@ -432,7 +434,7 @@ router.post('/generar-contenido-ia', async (req, res) => {
       max_tokens: 1200,
       messages: [{
         role: 'user',
-        content: `Eres redactor de una campaña política municipal/estatal en México (Tlaxcala). ${config.instruccion}
+        content: `Eres redactor de una campaña política municipal/estatal en México${estadoNombre ? ` (${estadoNombre})` : ''}. ${config.instruccion}
 
 Tema: ${d.tema}
 ${d.audiencia ? `Audiencia: ${d.audiencia}` : ''}

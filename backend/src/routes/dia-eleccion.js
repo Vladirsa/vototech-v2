@@ -1,13 +1,11 @@
 import { Router } from 'express';
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
 import { z } from 'zod';
 import PDFDocument from 'pdfkit';
 import { query } from '../db/pool.js';
 import { cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { resumirConteo, estimarFinal, votosDelBloque, partidosDeClave, combinacionesDeCoalicion, CLAVES_SIN_CANDIDATO } from '../lib/conteoRapido.js';
 import { filtroTerritorioSql, CLAVES_NO_PARTIDO } from '../lib/territorio.js';
+import { centroDeSeccion, nombreDelEstado } from '../lib/geoUtils.js';
 import { asegurarTablasJornada, jornadaLista, horaDelEvento, resumirJornada, HORAS_CORTE, MAXIMO_CASILLAS_POR_GENERAL } from '../lib/jornada.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
@@ -60,25 +58,12 @@ const colsCasilla = () => ({
 });
 const COLS_PROMOVIDO = { personas: ['p.registrado_por', 'p.asignado_seguimiento_a'], seccion: 'p.seccion_id' };
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const router = Router();
 
-// 🆕 Mismo cache en memoria que ya usa geo.js — para calcular el
-// centro aproximado de cada sección y poder posicionar sus casillas
-// en el mapa automáticamente, sin que nadie tenga que colocarlas a mano.
-let cacheGeoSecciones = null;
-function centroDeSeccion(numeroSeccion) {
-  if (!cacheGeoSecciones) {
-    const rutaArchivo = path.join(__dirname, '../db/secciones_tlaxcala.geojson');
-    cacheGeoSecciones = JSON.parse(fs.readFileSync(rutaArchivo, 'utf-8'));
-  }
-  const feature = cacheGeoSecciones.features.find((f) => f.properties.seccion === numeroSeccion);
-  if (!feature) return null;
-  const anillo = feature.geometry.coordinates[0];
-  let sumaLat = 0, sumaLng = 0;
-  anillo.forEach(([lng, lat]) => { sumaLat += lat; sumaLng += lng; });
-  return { lat: sumaLat / anillo.length, lng: sumaLng / anillo.length };
-}
+// 🔧 El centro de cada sección (para colocar sus casillas en el mapa)
+// ahora sale de la base de datos y funciona en cualquier estado: ver
+// centroDeSeccion en lib/geoUtils.js. Antes se buscaba por número en
+// un archivo fijo de Tlaxcala.
 
 // ── Roles que SIEMPRE pueden seguir capturando, incluso tras el cierre ──
 const ROLES_ALTOS_MANDO = ['candidato', 'jefe_campana', 'coord_general'];
@@ -203,7 +188,7 @@ router.post('/casillas-sugeridas/:seccion_numero/generar', async (req, res) => {
 
   const existentesRes = await query('SELECT numero FROM casillas WHERE campana_id=$1 AND seccion_id=$2', [campanaId, seccionId]);
   const existentes = new Set(existentesRes.rows.map((r) => r.numero));
-  const centro = centroDeSeccion(numeroSeccion);
+  const centro = await centroDeSeccion(req.usuario.estado_id, numeroSeccion);
 
   const creadas = [];
   const nombresCasilla = ['B', ...Array.from({ length: Math.max(0, sugeridas - 1) }, (_, i) => `C${i + 1}`)];
@@ -499,7 +484,7 @@ router.get('/casillas/:id/nombramiento-pdf', async (req, res) => {
   fila('     Casilla:', c.numero);
   fila('IV. Domicilio del representante:', c.representante_domicilio);
   fila('V. Clave de la credencial para votar:', c.representante_clave_elector);
-  fila('VI. Lugar y fecha de expedición:', `Tlaxcala, a ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}`);
+  fila('VI. Lugar y fecha de expedición:', `${(await nombreDelEstado(req.usuario.estado_id)) || '________________'}, a ${new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}`);
 
   doc.moveDown(3);
   doc.fontSize(9).text('_______________________________', { align: 'center' });
