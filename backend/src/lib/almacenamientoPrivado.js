@@ -85,5 +85,32 @@ export async function borrarPrivado(valorGuardado) {
   }
 }
 
+/**
+ * 🆕 Borra muchos archivos privados de un jalón (de 100 en 100).
+ * Regresa cuántos se borraron y cuántos no se pudieron borrar.
+ */
+export async function borrarPrivadosEnLote(valoresGuardados) {
+  const rutas = [], noBorrables = [];
+  for (const v of valoresGuardados || []) {
+    if (!v) continue;
+    if (v.startsWith(PREFIJO)) rutas.push(v.slice(PREFIJO.length)); else noBorrables.push(v);
+  }
+  let borrados = 0, conError = noBorrables.length;
+  if (rutas.length === 0) return { borrados, conError };
+  const supabase = cliente();
+  if (!supabase) return { borrados, conError: conError + rutas.length };
+  for (let i = 0; i < rutas.length; i += 100) {
+    const lote = rutas.slice(i, i + 100);
+    try {
+      const { error } = await supabase.storage.from(BUCKET).remove(lote);
+      if (error) conError += lote.length; else borrados += lote.length;
+    } catch (e) {
+      console.error('Error borrando archivos privados en lote:', e.message);
+      conError += lote.length;
+    }
+  }
+  return { borrados, conError };
+}
+
 /** Tipos de archivo permitidos para documentos: fotos y PDF. */
 export const TIPOS_DOCUMENTO_PERMITIDOS = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
