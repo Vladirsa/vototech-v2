@@ -46,7 +46,7 @@ router.get('/resumen', async (req, res) => {
     const seccionIds = seccionesRes.rows.map((s) => s.id);
     const listaNominalTotal = seccionesRes.rows.reduce((s, r) => s + (r.lista_nominal || 0), 0);
 
-    const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+    const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
     const anio = anioRes.rows[0]?.anio;
     let porSeccionVotos = {};
     if (anio && seccionIds.length > 0) {
@@ -308,7 +308,7 @@ router.get('/ejecutivo', async (req, res) => {
   // "comparativo_territorio" — aquí solo faltaba aplicar la misma
   // regla). Para distrito/estatal, sigue siendo por municipio.
   const agruparPorSeccion = campana.territorio_tipo === 'municipio';
-  const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+  const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
   const anio = anioRes.rows[0]?.anio;
   let municipiosRiesgo = 0, totalMunicipios = 0;
   if (anio) {

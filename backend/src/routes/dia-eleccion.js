@@ -803,8 +803,11 @@ router.post('/cerrar-captura', async (req, res) => {
 
 /**
  * GET /api/dia-eleccion/caceria
- * "Lista de cacería" — promovidos BASE comprometidos que a esta hora
- * NO han confirmado que ya votaron.
+ * "Lista de cacería" — promovidos COMPROMETIDOS (dijeron "sí voy a
+ * votar por ustedes") que a esta hora NO han confirmado que ya votaron.
+ * 🔧 CORREGIDO — antes además exigía clasificacion='base', que solo se
+ * asigna cuando el promovido tiene capturado el mismo partido que la
+ * campaña (dato opcional), y dejaba fuera a casi todos.
  */
 router.get('/caceria', async (req, res) => {
   const params = [req.usuario.campana_id];
@@ -813,7 +816,7 @@ router.get('/caceria', async (req, res) => {
     `SELECT p.id, p.nombre, p.telefono, p.ya_voto, s.numero as seccion_numero
      FROM promovidos p
      LEFT JOIN secciones s ON s.id = p.seccion_id
-     WHERE p.campana_id = $1 AND p.clasificacion = 'base' AND p.comprometido = true AND p.ya_voto = false
+     WHERE p.campana_id = $1 AND p.comprometido = true AND p.ya_voto = false
        ${filtro}
      ORDER BY s.numero
      LIMIT 5000`,
@@ -834,7 +837,7 @@ router.get('/confirmados', async (req, res) => {
     `SELECT p.id, p.nombre, p.hora_voto, s.numero as seccion_numero, p.lat, p.lng
      FROM promovidos p
      LEFT JOIN secciones s ON s.id = p.seccion_id
-     WHERE p.campana_id = $1 AND p.clasificacion = 'base' AND p.comprometido = true AND p.ya_voto = true
+     WHERE p.campana_id = $1 AND p.comprometido = true AND p.ya_voto = true
        ${filtro}
      ORDER BY p.hora_voto DESC
      LIMIT 5000`,
@@ -927,8 +930,8 @@ router.get('/avance-por-seccion', async (req, res) => {
   const resultado = await query(
     `SELECT
        s.numero as seccion_numero,
-       COUNT(p.id) FILTER (WHERE p.comprometido=true AND p.clasificacion='base') as comprometidos_base,
-       COUNT(p.id) FILTER (WHERE p.comprometido=true AND p.clasificacion='base' AND p.ya_voto=true) as ya_votaron,
+       COUNT(p.id) FILTER (WHERE p.comprometido=true) as comprometidos_base,
+       COUNT(p.id) FILTER (WHERE p.comprometido=true AND p.ya_voto=true) as ya_votaron,
        (SELECT json_agg(json_build_object('votos', rc.votos, 'nulos', rc.nulos))
           FROM resultados_casilla rc WHERE rc.campana_id=$1 AND rc.seccion_id=s.id) as resultados_capturados
      FROM secciones s
@@ -1077,7 +1080,7 @@ router.post('/simular-eleccion', async (req, res) => {
         // la misma historia.
         const comprometidosSeccion = await query(
           `SELECT id FROM promovidos
-           WHERE campana_id=$1 AND seccion_id=$2 AND clasificacion='base' AND comprometido=true AND ya_voto=false`,
+           WHERE campana_id=$1 AND seccion_id=$2 AND comprometido=true AND ya_voto=false`,
           [req.usuario.campana_id, casilla.seccion_id]
         );
         const aMarcar = comprometidosSeccion.rows.filter(() => Math.random() < PARTICIPACION_OBJETIVO);

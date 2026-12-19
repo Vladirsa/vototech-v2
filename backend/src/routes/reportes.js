@@ -103,7 +103,7 @@ router.get('/estadisticas', async (req, res) => {
     const seccionIds = seccionesRes.rows.map((s) => s.id);
     const listaNominalTotal = seccionesRes.rows.reduce((s, r) => s + (r.lista_nominal || 0), 0);
 
-    const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+    const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
     const anio = anioRes.rows[0]?.anio;
 
     let votosPorPartido = {}, totalVotosGeneral = 0;
@@ -661,7 +661,7 @@ router.get('/probabilidad', async (req, res) => {
     const usandoSupuestoPorFaltaDeDatos = swingsObservados.length < 5;
 
     // ── Base histórica para la simulación: el tipo de elección real de tu campaña ──
-    const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+    const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
     const anio = anioRes.rows[0]?.anio;
 
     if (!anio) {
@@ -697,7 +697,7 @@ router.get('/probabilidad', async (req, res) => {
     const votosOponenteHist = oponentePrincipal ? oponentePrincipal[1] : 0;
 
     // ── Promovidos "base" (compromiso fuerte) como aporte de organización territorial ──
-    const promosBaseRes = await query(`SELECT COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND clasificacion='base'`, [campanaId]);
+    const promosBaseRes = await query(`SELECT COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND comprometido=true`, [campanaId]);
     const promosBase = parseInt(promosBaseRes.rows[0].total);
 
     const diasRestantes = campana.fecha_eleccion ? Math.max(1, Math.ceil((new Date(campana.fecha_eleccion) - new Date()) / 86400000)) : 300;
@@ -951,7 +951,7 @@ router.get('/camino-triunfo', async (req, res) => {
     filtroTerritorio = 'AND s.distrito_federal=$1'; paramsTerr.push(campana.territorio_id);
   }
 
-  const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+  const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
   const anio = anioRes.rows[0]?.anio;
   if (!anio) return res.json({ ok: true, data: { disponible: false, mensaje: 'Sin datos históricos para tu tipo de elección.' } });
 

@@ -60,7 +60,7 @@ router.get('/', async (req, res) => {
     }
 
     const anioReciente = await query(
-      `SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1`,
+      `SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`,
       [campana.tipo_eleccion]
     );
     const anio = anioReciente.rows[0]?.anio;
@@ -75,6 +75,7 @@ router.get('/', async (req, res) => {
        FROM resultados_historicos r
        JOIN secciones s ON s.id = r.seccion_id
        WHERE r.tipo_eleccion = $1 ${filtroTerritorio} AND r.anio = $${params.length}
+         AND s.estado_id = ${parseInt(req.usuario.estado_id, 10)}
        ORDER BY s.numero`,
       params
     );
@@ -152,9 +153,11 @@ router.get('/', async (req, res) => {
 
       if (gana && Math.abs(margenPct) <= 10) { prioridad = 'consolidar'; score = 40; }
       else if (gana) { prioridad = 'consolidar'; score = 15; }
+      // 🔧 CORREGIDO — "disputa" iba al final y nunca se asignaba (la
+      // condición de "crítica" la absorbía). Ahora se evalúa primero.
+      else if (Math.abs(margenPct) <= 5) { prioridad = 'disputa'; score = 85; }
       else if (Math.abs(margenPct) <= 8) { prioridad = 'critica'; score = 100 - Math.abs(margenPct); }
       else if (Math.abs(margenPct) <= 20) { prioridad = 'recuperable'; score = 70 - Math.abs(margenPct); }
-      else if (Math.abs(margenPct) <= 5) { prioridad = 'disputa'; score = 85; }
       else { prioridad = 'perdida'; score = 5; }
 
       // Ajustar score: entre más faltan días, más urgente (multiplicador)

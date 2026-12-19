@@ -196,6 +196,25 @@ function rellenarVariables(plantilla, persona) {
   return plantilla.replace(/\{nombre\}/gi, persona.nombre?.split(' ')[0] || '');
 }
 
+/**
+ * 🆕 ¿Hoy es veda electoral? Va desde 3 días antes de la elección (a
+ * las 00:00, hora del centro de México) hasta que termina el día de
+ * la elección. Si la campaña no tiene fecha de elección, no hay veda.
+ */
+export function periodoDeVeda(fechaEleccion, ahora = new Date()) {
+  if (!fechaEleccion) return { enVeda: false };
+  const f = new Date(fechaEleccion);
+  if (Number.isNaN(f.getTime())) return { enVeda: false };
+  const HORA_CENTRO = 6 * 60 * 60 * 1000; // UTC-6
+  // Medianoche (hora del centro) del día de la elección, expresada en UTC
+  const diaEleccion = Date.UTC(f.getUTCFullYear(), f.getUTCMonth(), f.getUTCDate()) + HORA_CENTRO;
+  const inicio = diaEleccion - 3 * 24 * 60 * 60 * 1000;
+  const fin = diaEleccion + 24 * 60 * 60 * 1000;
+  const t = ahora.getTime();
+  const inicioTexto = new Date(inicio).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', timeZone: 'America/Mexico_City' });
+  return { enVeda: t >= inicio && t < fin, inicio: new Date(inicio), fin: new Date(fin), inicioTexto };
+}
+
 const esquemaEnvio = z.object({
   titulo: z.string().min(2).max(150),
   modo: z.enum(['enlace']).default('enlace'),
@@ -258,6 +277,23 @@ router.post('/envios', async (req, res) => {
   const parseado = esquemaEnvio.safeParse(req.body);
   if (!parseado.success) return res.status(400).json({ ok: false, error: parseado.error.errors[0].message });
   const d = parseado.data;
+
+  // 🆕 VEDA ELECTORAL — la ley (LGIPE, art. 251) prohíbe actos y
+  // propaganda de campaña el día de la elección y los 3 días anteriores.
+  // En ese periodo NO se permiten envíos a promovidos, con una sola
+  // excepción: el enlace de "¿ya votaste?" (solo pregunta si ya fue a
+  // votar, sin pedir el voto). Los mensajes internos al equipo
+  // (audiencia "estructura") siguen permitidos.
+  if (d.audiencia_tipo === 'promovidos' && d.enlace_confirmacion !== 'voto') {
+    const c = await query('SELECT fecha_eleccion FROM campanas WHERE id=$1', [req.usuario.campana_id]);
+    const veda = periodoDeVeda(c.rows[0]?.fecha_eleccion);
+    if (veda.enVeda) {
+      return res.status(403).json({
+        ok: false, veda: true,
+        error: `🔒 Estamos en veda electoral (del ${veda.inicioTexto} al día de la elección). La ley no permite enviar propaganda ni mensajes de campaña a ciudadanos en estos días. Solo puedes enviar el recordatorio con el enlace de "¿ya votaste?" o mensajes internos a tu equipo.`,
+      });
+    }
+  }
 
   const gente = await calcularAudiencia(req.usuario.campana_id, d.audiencia_tipo, d.audiencia_filtro, req.usuario.estado_id, req.usuario);
   if (gente.length === 0) return res.status(400).json({ ok: false, error: 'No hay destinatarios con ese filtro (revisa que tengan teléfono registrado)' });

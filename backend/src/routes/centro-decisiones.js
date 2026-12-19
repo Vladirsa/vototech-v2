@@ -229,7 +229,7 @@ router.get('/sugerencias', async (req, res) => {
   const tipoEleccion = campanaRes.rows[0]?.tipo_eleccion;
 
   if (partido) {
-    const ultimoAnio = await query(`SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1`, [tipoEleccion]);
+    const ultimoAnio = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [tipoEleccion]);
     const anio = ultimoAnio.rows[0]?.anio;
     if (anio) {
       const seccionesSinCobertura = await query(

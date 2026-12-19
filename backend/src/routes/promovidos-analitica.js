@@ -239,7 +239,7 @@ router.get('/oportunidad', async (req, res) => {
   const params = filtro.valor ? [filtro.valor] : [];
   const filtroSQL = filtro.sql.replace('$X', '$1');
 
-  const anioRes = await query('SELECT MAX(anio) as anio FROM resultados_historicos WHERE tipo_eleccion=$1', [campana.tipo_eleccion]);
+  const anioRes = await query(`SELECT MAX(rh.anio) as anio FROM resultados_historicos rh JOIN secciones s ON s.id=rh.seccion_id WHERE rh.tipo_eleccion=$1 AND s.estado_id=${parseInt(req.usuario.estado_id, 10)}`, [campana.tipo_eleccion]);
   const anio = anioRes.rows[0]?.anio;
 
   let secciones = [];

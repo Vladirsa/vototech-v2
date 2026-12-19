@@ -1312,7 +1312,7 @@ router.get('/gamificacion', async (req, res) => {
     query(`SELECT registrado_por as id, COUNT(*) as total FROM promovidos WHERE campana_id=$1 GROUP BY registrado_por`, [req.usuario.campana_id]),
     query(`SELECT registrado_por as id, COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND comprometido=true GROUP BY registrado_por`, [req.usuario.campana_id]),
     query(`SELECT registrado_por as id, SUM(veces_contactado) as total FROM promovidos WHERE campana_id=$1 AND veces_contactado > 0 GROUP BY registrado_por`, [req.usuario.campana_id]),
-    query(`SELECT registrado_por as id, COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND clasificacion='base' AND veces_contactado > 0 GROUP BY registrado_por`, [req.usuario.campana_id]),
+    query(`SELECT registrado_por as id, COUNT(*) as total FROM promovidos WHERE campana_id=$1 AND comprometido=true AND veces_contactado > 0 GROUP BY registrado_por`, [req.usuario.campana_id]),
     query(`SELECT capturado_por as id, COUNT(*) as total FROM resultados_casilla WHERE campana_id=$1 GROUP BY capturado_por`, [req.usuario.campana_id]),
     query(`SELECT reportado_por as id, COUNT(*) as total FROM incidencias WHERE campana_id=$1 GROUP BY reportado_por`, [req.usuario.campana_id]),
   ]);
