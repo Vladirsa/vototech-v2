@@ -13,6 +13,16 @@ import { useAuth } from '../lib/authStore';
  * directo en la base de datos. Aquí el propio candidato o jefe de
  * campaña las pone y las actualiza cuando quiera.
  */
+// 🆕 Partidos que se pueden marcar como parte de la coalición.
+const PARTIDOS_COALICION = [
+  { clave: 'morena', nombre: 'Morena' }, { clave: 'pan', nombre: 'PAN' }, { clave: 'pri', nombre: 'PRI' },
+  { clave: 'pvem', nombre: 'PVEM' }, { clave: 'pt', nombre: 'PT' }, { clave: 'mc', nombre: 'MC' },
+  { clave: 'prd', nombre: 'PRD' }, { clave: 'panalt', nombre: 'Nueva Alianza' },
+  { clave: 'pchu', nombre: 'Chiapas Unido' }, { clave: 'pmch', nombre: 'Mover a Chiapas' },
+  { clave: 'ppch', nombre: 'Popular Chiapaneco' }, { clave: 'pes', nombre: 'PES' },
+  { clave: 'rsp', nombre: 'RSP' }, { clave: 'fxm', nombre: 'Fuerza por México' },
+];
+
 export default function ConfiguracionCampana() {
   const usuario = useAuth((s) => s.usuario);
   const puedeEditar = ['candidato', 'jefe_campana'].includes(usuario?.rol);
@@ -20,6 +30,10 @@ export default function ConfiguracionCampana() {
   const [campana, setCampana] = useState(null);
   const [metaVotos, setMetaVotos] = useState('');
   const [fechaEleccion, setFechaEleccion] = useState('');
+  // 🆕 Estrategia: coalición, participación esperada y colchón
+  const [coalicion, setCoalicion] = useState([]);
+  const [participacion, setParticipacion] = useState('');
+  const [colchon, setColchon] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState(null);
 
@@ -29,6 +43,9 @@ export default function ConfiguracionCampana() {
       setCampana(d);
       setMetaVotos(d.meta_votos || '');
       setFechaEleccion(d.fecha_eleccion ? d.fecha_eleccion.slice(0, 10) : '');
+      setCoalicion(Array.isArray(d.coalicion) ? d.coalicion : []);
+      setParticipacion(d.participacion_esperada != null ? String(Number(d.participacion_esperada)) : '');
+      setColchon(d.colchon_pct != null ? String(Number(d.colchon_pct)) : '');
     }).catch(() => {});
   }, []);
 
@@ -39,6 +56,9 @@ export default function ConfiguracionCampana() {
       const cuerpo = {};
       if (metaVotos !== '') cuerpo.meta_votos = parseInt(metaVotos);
       if (fechaEleccion !== '') cuerpo.fecha_eleccion = fechaEleccion;
+      cuerpo.coalicion = coalicion;
+      cuerpo.participacion_esperada = participacion === '' ? null : parseFloat(participacion);
+      cuerpo.colchon_pct = colchon === '' ? null : parseFloat(colchon);
       const r = await api.patch('/auth/mi-campana', cuerpo);
       setMensaje({ tipo: 'ok', texto: r.data.mensaje || '✅ Guardado' });
     } catch (e) {
@@ -88,6 +108,41 @@ export default function ConfiguracionCampana() {
             onChange={(e) => setFechaEleccion(e.target.value)}
             className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white text-sm"
           />
+        </div>
+
+        {/* 🆕 ESTRATEGIA — alimenta el "número para ganar" de cada sección */}
+        <div className="border-t border-slate-800 pt-4">
+          <label className="text-xs font-bold text-slate-400 uppercase">🤝 Partidos que postulan al candidato</label>
+          <p className="text-[11px] text-slate-500 mb-2">Si vas en coalición o candidatura común, marca a todos los partidos. Sus votos se suman como tuyos. Tu partido principal ({(campana.partido || '').toUpperCase()}) ya cuenta.</p>
+          <div className="flex flex-wrap gap-2">
+            {PARTIDOS_COALICION.filter((p) => p.clave !== campana.partido).map((p) => {
+              const marcado = coalicion.includes(p.clave);
+              return (
+                <button key={p.clave} type="button"
+                  onClick={() => setCoalicion(marcado ? coalicion.filter((x) => x !== p.clave) : [...coalicion, p.clave])}
+                  aria-pressed={marcado}
+                  className={`px-3 py-2 rounded-lg text-xs font-bold border ${marcado ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
+                  {marcado ? '✓ ' : ''}{p.nombre}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-400 uppercase">🗳️ Participación esperada (%)</label>
+          <p className="text-[11px] text-slate-500 mb-1.5">Qué porcentaje de la lista nominal crees que saldrá a votar. Una elección intermedia (como 2027) suele tener menos votantes que una presidencial: en 2021 votó cerca de 53% a nivel nacional. Déjalo vacío para usar la misma participación de la última elección.</p>
+          <input type="number" min="5" max="95" step="0.5" inputMode="decimal" value={participacion}
+            onChange={(e) => setParticipacion(e.target.value)} placeholder="Ej. 52"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white text-sm" />
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-slate-400 uppercase">🛡️ Colchón sobre el rival (%)</label>
+          <p className="text-[11px] text-slate-500 mb-1.5">Ventaja de seguridad: el número para ganar de cada sección son los votos esperados del rival más fuerte, más este porcentaje. Vacío = 5%.</p>
+          <input type="number" min="0" max="50" step="1" inputMode="decimal" value={colchon}
+            onChange={(e) => setColchon(e.target.value)} placeholder="5"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-white text-sm" />
         </div>
 
         {mensaje && (

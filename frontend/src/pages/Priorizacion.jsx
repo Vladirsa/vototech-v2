@@ -52,8 +52,19 @@ export default function Priorizacion() {
   return (
     <div className="space-y-5">
         <p className="text-xs text-slate-500">
-          {datos.dias_restantes} días para la elección · {datos.resumen.promovidos_necesarios_total.toLocaleString()} promovidos necesarios en total
+          {datos.dias_restantes} días para la elección · faltan {datos.resumen.promovidos_necesarios_total.toLocaleString()} promovidos comprometidos en total
         </p>
+        {/* 🆕 Con qué supuestos se calculó — para poder explicar el número */}
+        {datos.supuestos && (
+          <p className="text-[11px] text-slate-500 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2">
+            <strong className="text-slate-300">Cómo se calcula:</strong> número para ganar = votos esperados del rival más fuerte + {datos.supuestos.colchon_pct}% de colchón.
+            {' '}Tus votos: {datos.supuestos.partidos_del_candidato.map((p) => p.toUpperCase()).join(' + ')}.
+            {' '}Referencia: {datos.supuestos.eleccion_referencia.replace('_', ' ')}
+            {datos.supuestos.participacion_referencia_pct != null ? ` (participación ${datos.supuestos.participacion_referencia_pct}%)` : ''}
+            {datos.supuestos.participacion_esperada_pct != null ? `, ajustada a ${datos.supuestos.participacion_esperada_pct}% esperada` : ''}.
+            {' '}Cada 100 comprometidos cuentan como {Math.round(datos.supuestos.factor_cumplimiento * 100)} votos. Se cambia en Administración → Configuración.
+          </p>
+        )}
 
         {/* KPIs resumen — mismo lenguaje visual que el resto del sistema */}
         <div className="grid grid-cols-3 md:grid-cols-6 gap-2">
@@ -175,8 +186,11 @@ export default function Priorizacion() {
             <div className="text-center text-slate-500 text-sm py-10">Sin secciones que coincidan</div>
           ) : filas.map((f) => {
             const est = ESTILO_PRIORIDAD[f.prioridad];
-            const totalPromos = f.promovidos_base + f.promovidos_persuadibles;
-            const pctAvance = f.promovidos_necesarios > 0 ? Math.min(100, Math.round((totalPromos / f.promovidos_necesarios) * 100)) : 100;
+            // 🔧 El avance ahora cuenta SOLO a los comprometidos ("sí va"),
+            // contra la meta de promovidos de la sección.
+            const totalPromos = f.promovidos_base;
+            const metaPromos = f.meta_promovidos ?? (f.promovidos_base + f.promovidos_necesarios);
+            const pctAvance = metaPromos > 0 ? Math.min(100, Math.round((totalPromos / metaPromos) * 100)) : 100;
             return (
               <div key={f.seccion} className={`rounded-xl border ${est.border} ${est.bg} p-4`}>
                 <div className="flex items-center justify-between mb-2">
@@ -187,7 +201,7 @@ export default function Priorizacion() {
                       <span className="text-[9px] font-bold bg-red-500/20 text-red-400 px-2 py-0.5 rounded-full">🈳 Sin nadie asignado</span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-500">Ganó: <strong className="text-slate-300">{f.ganador_historico?.toUpperCase()}</strong> ({f.margen_pct > 0 ? '+' : ''}{f.margen_pct}%)</span>
+                  <span className="text-[10px] text-slate-500 text-right">Más votado: <strong className="text-slate-300">{f.ganador_historico?.toUpperCase()}</strong> · {f.margen_pct >= 0 ? 'ventaja' : 'desventaja'} de <strong className="text-slate-300">{Math.abs(f.margen_pct)} pts</strong>{f.rival_principal ? ` vs ${f.rival_principal.toUpperCase()}` : ''}</span>
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-xs mb-3">
@@ -196,12 +210,14 @@ export default function Priorizacion() {
                     <div className="text-white font-bold">{f.lista_nominal?.toLocaleString()}</div>
                   </div>
                   <div>
-                    <div className="text-slate-500">Déficit de votos</div>
-                    <div className="text-white font-bold">{f.deficit_votos > 0 ? f.deficit_votos.toLocaleString() : '✅ Cubierto'}</div>
+                    <div className="text-slate-500">Número para ganar</div>
+                    <div className="text-white font-bold">{f.numero_para_ganar != null ? f.numero_para_ganar.toLocaleString() : '—'}</div>
+                    <div className="text-[10px] text-slate-500">{f.deficit_votos > 0 ? `faltan ${f.deficit_votos.toLocaleString()} por asegurar` : '✅ asegurado'}</div>
                   </div>
                   <div>
                     <div className="text-slate-500">Promovidos</div>
-                    <div className="text-white font-bold">{totalPromos} de {f.promovidos_necesarios}</div>
+                    <div className="text-white font-bold">{totalPromos.toLocaleString()} de {metaPromos.toLocaleString()}</div>
+                    <div className="text-[10px] text-slate-500">comprometidos{f.promovidos_persuadibles > 0 ? ` · ${f.promovidos_persuadibles} sin definir` : ''}</div>
                   </div>
                   <div>
                     <div className="text-slate-500">Gente asignada</div>
