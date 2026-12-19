@@ -373,10 +373,13 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
     setCasas([]);
     if (!seccionActiva) return;
     setCargandoManzanas(true);
-    api.get(`/geo/manzanas/${seccionActiva}`)
+    // 🔧 Se manda el estado: las manzanas solo existen para Tlaxcala y,
+    // sin esto, otro estado recibía las de Tlaxcala con el mismo número de sección.
+    api.get(`/geo/manzanas/${seccionActiva}`, { params: { estado: estadoId } })
       .then(r => setManzanas(r.data.data))
+      .catch(() => setManzanas(null))
       .finally(() => setCargandoManzanas(false));
-  }, [seccionActiva]);
+  }, [seccionActiva, estadoId]);
   useEffect(() => {
     if (!seccionActiva || !manzanaActiva) { setCasas([]); return; }
     api.get(`/casas/${seccionActiva}/${manzanaActiva}`)
