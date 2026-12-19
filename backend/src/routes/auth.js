@@ -55,6 +55,8 @@ const esquemaRegistroCampana = z.object({
   email: z.string().email(),
   password: esquemaContrasena,
   partido: z.string().min(2, 'Debes seleccionar tu partido').max(50),
+  // 🆕 Partidos que van en coalición o candidatura común con el principal.
+  coalicion: z.array(z.string().regex(/^[a-z_]{2,20}$/, 'Partido inválido')).max(12).optional(),
   tipo_eleccion: z.enum(['ayuntamiento', 'dip_local', 'dip_federal', 'gobernador', 'pres_comunidad', 'senador']),
   estado_id: z.number().int(),
   subdominio: z.string().regex(/^[a-z0-9-]{3,63}$/, 'Solo minúsculas, números y guiones'),
@@ -112,6 +114,13 @@ router.post('/registrar-campana', async (req, res) => {
        datos.territorio_tipo || null, datos.territorio_id || null, datos.fecha_eleccion || null]
     );
     const campanaId = campana.rows[0].id;
+
+    // 🆕 Coalición capturada en el registro (se puede cambiar después en Configuración).
+    const aliados = [...new Set(datos.coalicion || [])].filter((p) => p !== datos.partido && p !== 'independiente');
+    if (aliados.length > 0) {
+      await asegurarColumnasEstrategia();
+      await query('UPDATE campanas SET coalicion=$1::text[] WHERE id=$2', [aliados, campanaId]);
+    }
 
     // 🆕 Firma electrónica simple del Contrato de Prestación de
     // Servicios — captura nombre, IP, navegador, y genera un folio +
