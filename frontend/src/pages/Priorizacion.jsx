@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
+import { useAuth } from '../lib/authStore';
+import MetasEquipo from '../components/MetasEquipo';
+
+// 🆕 Roles que pueden ver las metas del equipo (los mismos que valida el servidor).
+const ROLES_VEN_EQUIPO = ['candidato', 'jefe_campana', 'coord_general', 'coord_regional', 'coord_distrital', 'coord_municipal', 'coord_seccional'];
 
 const ESTILO_PRIORIDAD = {
   critica:     { bg: 'bg-red-500/10', border: 'border-red-500/40', texto: 'text-red-400', barra: 'bg-red-500', label: '🔴 Crítica' },
@@ -18,6 +23,9 @@ export default function Priorizacion() {
   const [orden, setOrden] = useState('deficit'); // 'deficit' | 'seccion'
   const [busqueda, setBusqueda] = useState('');
   const [cargando, setCargando] = useState(true);
+  const [vista, setVista] = useState('secciones'); // 🆕 'secciones' | 'equipo'
+  const usuario = useAuth((s) => s.usuario);
+  const veEquipo = ROLES_VEN_EQUIPO.includes(usuario?.rol);
 
   useEffect(() => {
     api.get('/priorizacion').then((r) => { setDatos(r.data); setCargando(false); });
@@ -49,8 +57,30 @@ export default function Priorizacion() {
 
   const totalCubiertos = datos.data.filter((f) => f.deficit_votos <= 0).length;
 
+  // 🆕 Pestañas: secciones (lo de siempre) y metas del equipo.
+  const pestanas = veEquipo && (
+    <div className="grid grid-cols-2 gap-2">
+      {[['secciones', '🎯 Secciones'], ['equipo', '👥 Metas del equipo']].map(([clave, etiqueta]) => (
+        <button key={clave} type="button" onClick={() => setVista(clave)} aria-pressed={vista === clave}
+          className={`py-3 rounded-xl text-sm font-bold border ${vista === clave ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-900/60 border-slate-800 text-slate-400'}`}>
+          {etiqueta}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (vista === 'equipo' && veEquipo) {
+    return (
+      <div className="space-y-5">
+        {pestanas}
+        <MetasEquipo />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
+        {pestanas}
         <p className="text-xs text-slate-500">
           {datos.dias_restantes} días para la elección · faltan {datos.resumen.promovidos_necesarios_total.toLocaleString()} promovidos comprometidos en total
         </p>
