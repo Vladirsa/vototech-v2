@@ -16,13 +16,24 @@ import { query } from '../db/pool.js';
 export const HORAS_CORTE = [11, 14, 17];
 
 let listo = false;
+/** ¿Ya existen las columnas nuevas? (para no usarlas en consultas antes de tiempo) */
+export function jornadaLista() { return listo; }
+
+/**
+ * 🆕 REPRESENTANTE GENERAL: una persona que recorre varias casillas
+ * (la ley permite uno por cada 10 casillas urbanas o 5 rurales). Se
+ * guarda en cada casilla que cubre, en representante_general_id.
+ */
+export const MAXIMO_CASILLAS_POR_GENERAL = 10;
+
 export async function asegurarTablasJornada() {
   if (listo) return;
   await query(`ALTER TABLE casillas
     ADD COLUMN IF NOT EXISTS abierta_en TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS abierta_por UUID,
     ADD COLUMN IF NOT EXISTS cerrada_en TIMESTAMPTZ,
-    ADD COLUMN IF NOT EXISTS cerrada_por UUID`);
+    ADD COLUMN IF NOT EXISTS cerrada_por UUID,
+    ADD COLUMN IF NOT EXISTS representante_general_id UUID`);
   await query(`CREATE TABLE IF NOT EXISTS casilla_cortes (
     id BIGSERIAL PRIMARY KEY,
     campana_id UUID NOT NULL REFERENCES campanas(id) ON DELETE CASCADE,
