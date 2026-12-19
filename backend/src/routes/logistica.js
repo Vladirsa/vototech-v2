@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
-import { eventoEsDeMiCampana, usuarioEsDeMiCampana } from '../lib/pertenencia.js';
+import { eventoEsDeMiCampana, usuarioEsDeMiCampana, ROLES_MANDO, ROLES_COORDINACION } from '../lib/pertenencia.js';
+import { asegurarTablasLogisticaJornada, evaluarPlan, tamanoDeEquipos, ramaHaciaAbajo, TIPOS_DE_APOYO } from '../lib/logisticaJornada.js';
 
 const router = Router();
 router.use(requiereAuth);
@@ -285,6 +286,169 @@ router.get('/resumen', async (req, res) => {
       choferes_disponibles: parseInt(totalChoferes.rows[0].disponibles),
     },
   });
+});
+
+// ══════════════════════════════════════════════════════
+// 🆕 LOGÍSTICA DEL DÍA DE LA ELECCIÓN, POR ESTRUCTURA
+// Cada coordinador arma el plan de su equipo; el candidato ve quién
+// está listo. Solo apoyos AL EQUIPO (ver lib/logisticaJornada.js).
+// ══════════════════════════════════════════════════════
+
+/** Usuarios activos de la campaña (para equipos y permisos). */
+async function usuariosDeLaCampana(campanaId) {
+  const r = await query('SELECT id, nombre, rol, parent_id, telefono FROM usuarios WHERE campana_id=$1 AND activo != false', [campanaId]);
+  return r.rows;
+}
+
+/** ¿Quién puede ver o editar el plan de quién? Mando: todos. Coordinador: el suyo y los de su rama. */
+function planesVisibles(usuario, usuarios) {
+  const coordinadores = usuarios.filter((u) => ROLES_COORDINACION.includes(u.rol) && !ROLES_MANDO.includes(u.rol));
+  if (ROLES_MANDO.includes(usuario.rol)) return coordinadores;
+  if (!ROLES_COORDINACION.includes(usuario.rol)) return [];
+  const rama = ramaHaciaAbajo(usuario.sub, usuarios);
+  return coordinadores.filter((u) => u.id === usuario.sub || rama.has(u.id));
+}
+
+/** Middleware: prepara tablas y revisa que el plan pedido esté a su alcance. */
+async function conPlanPermitido(req, res, next) {
+  try {
+    await asegurarTablasLogisticaJornada();
+    const usuarios = await usuariosDeLaCampana(req.usuario.campana_id);
+    const visibles = planesVisibles(req.usuario, usuarios);
+    const coordinador = visibles.find((u) => u.id === req.params.coordinadorId);
+    if (!coordinador) return res.status(403).json({ ok: false, error: 'Ese plan no está a tu cargo.' });
+    req.logistica = { usuarios, coordinador };
+    next();
+  } catch (e) {
+    console.error('Error preparando logística de jornada:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar la logística' });
+  }
+}
+
+/**
+ * GET /api/logistica/jornada
+ * Lista de estructuras a tu cargo con su estado: lista, incompleta o sin plan.
+ */
+router.get('/jornada', async (req, res) => {
+  try {
+    await asegurarTablasLogisticaJornada();
+    const usuarios = await usuariosDeLaCampana(req.usuario.campana_id);
+    const visibles = planesVisibles(req.usuario, usuarios);
+    if (visibles.length === 0) return res.json({ ok: true, data: { estructuras: [], resumen: null, tipos: TIPOS_DE_APOYO } });
+    const ids = visibles.map((u) => u.id);
+    const [planes, apoyos] = await Promise.all([
+      query('SELECT * FROM logistica_jornada WHERE campana_id=$1 AND coordinador_id = ANY($2)', [req.usuario.campana_id, ids]),
+      query('SELECT * FROM logistica_jornada_apoyos WHERE campana_id=$1 AND coordinador_id = ANY($2)', [req.usuario.campana_id, ids]),
+    ]);
+    const equipos = tamanoDeEquipos(usuarios);
+    const porId = new Map(usuarios.map((u) => [u.id, u]));
+    const orden = { sin_plan: 0, incompleto: 1, listo: 2 };
+    const estructuras = visibles.map((u) => {
+      const plan = planes.rows.find((p) => p.coordinador_id === u.id) || null;
+      const evaluacion = evaluarPlan({ plan, apoyos: apoyos.rows.filter((a) => a.coordinador_id === u.id), personasEquipo: equipos.get(u.id) || 1 });
+      return {
+        id: u.id, nombre: u.nombre, rol: u.rol, telefono: u.telefono || null,
+        reporta_a: porId.get(u.parent_id)?.nombre || null, es_mio: u.id === req.usuario.sub,
+        punto_reunion: plan?.punto_reunion || null, hora_reunion: plan?.hora_reunion || null,
+        ...evaluacion,
+      };
+    }).sort((a, b) => orden[a.estado] - orden[b.estado] || b.personas_equipo - a.personas_equipo);
+    const cuenta = (e) => estructuras.filter((x) => x.estado === e).length;
+    res.json({
+      ok: true,
+      data: {
+        tipos: TIPOS_DE_APOYO, estructuras,
+        resumen: {
+          total: estructuras.length, listas: cuenta('listo'), incompletas: cuenta('incompleto'), sin_plan: cuenta('sin_plan'),
+          costo_total: +estructuras.reduce((a, x) => a + x.costo_total, 0).toFixed(2),
+        },
+      },
+    });
+  } catch (e) {
+    console.error('Error en logística de jornada:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar la logística' });
+  }
+});
+
+/** GET /api/logistica/jornada/:coordinadorId — el plan completo de una estructura. */
+router.get('/jornada/:coordinadorId', conPlanPermitido, async (req, res) => {
+  const { coordinador, usuarios } = req.logistica;
+  const [plan, apoyos] = await Promise.all([
+    query('SELECT punto_reunion, hora_reunion, notas, actualizado_en FROM logistica_jornada WHERE campana_id=$1 AND coordinador_id=$2', [req.usuario.campana_id, coordinador.id]),
+    query('SELECT id, tipo, descripcion, cantidad, costo_unitario, listo FROM logistica_jornada_apoyos WHERE campana_id=$1 AND coordinador_id=$2 ORDER BY creado_en', [req.usuario.campana_id, coordinador.id]),
+  ]);
+  const personasEquipo = tamanoDeEquipos(usuarios).get(coordinador.id) || 1;
+  res.json({
+    ok: true,
+    data: {
+      coordinador: { id: coordinador.id, nombre: coordinador.nombre, rol: coordinador.rol },
+      plan: plan.rows[0] || { punto_reunion: null, hora_reunion: null, notas: null },
+      apoyos: apoyos.rows.map((a) => ({ ...a, costo_unitario: Number(a.costo_unitario) })),
+      evaluacion: evaluarPlan({ plan: plan.rows[0], apoyos: apoyos.rows, personasEquipo }),
+    },
+  });
+});
+
+const esquemaPlanJornada = z.object({
+  punto_reunion: z.string().trim().max(255).nullable().optional(),
+  hora_reunion: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'La hora va como 06:30').nullable().optional().or(z.literal('')),
+  notas: z.string().trim().max(1000).nullable().optional(),
+});
+
+/** PUT /api/logistica/jornada/:coordinadorId — guarda punto, hora y notas. */
+router.put('/jornada/:coordinadorId', conPlanPermitido, async (req, res) => {
+  const parseado = esquemaPlanJornada.safeParse(req.body);
+  if (!parseado.success) return res.status(400).json({ ok: false, error: parseado.error.errors[0].message });
+  const d = parseado.data;
+  await query(
+    `INSERT INTO logistica_jornada (campana_id, coordinador_id, punto_reunion, hora_reunion, notas, actualizado_por)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (campana_id, coordinador_id) DO UPDATE SET punto_reunion=$3, hora_reunion=$4, notas=$5, actualizado_por=$6, actualizado_en=now()`,
+    [req.usuario.campana_id, req.logistica.coordinador.id, d.punto_reunion || null, d.hora_reunion || null, d.notas || null, req.usuario.sub]
+  );
+  res.json({ ok: true, mensaje: '✅ Plan guardado' });
+});
+
+const esquemaApoyoJornada = z.object({
+  tipo: z.enum(Object.keys(TIPOS_DE_APOYO)),
+  descripcion: z.string().trim().max(255).optional().default(''),
+  cantidad: z.number().int().min(1).max(10000),
+  costo_unitario: z.number().min(0).max(1000000).optional().default(0),
+});
+
+/** POST /api/logistica/jornada/:coordinadorId/apoyos — agrega un apoyo para el equipo. */
+router.post('/jornada/:coordinadorId/apoyos', conPlanPermitido, async (req, res) => {
+  const parseado = esquemaApoyoJornada.safeParse(req.body);
+  if (!parseado.success) return res.status(400).json({ ok: false, error: 'Revisa el tipo, la cantidad y el costo.' });
+  const d = parseado.data;
+  const r = await query(
+    `INSERT INTO logistica_jornada_apoyos (campana_id, coordinador_id, tipo, descripcion, cantidad, costo_unitario, creado_por)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+    [req.usuario.campana_id, req.logistica.coordinador.id, d.tipo, d.descripcion, d.cantidad, d.costo_unitario, req.usuario.sub]
+  );
+  res.status(201).json({ ok: true, data: { id: r.rows[0].id } });
+});
+
+/** PATCH /api/logistica/jornada/:coordinadorId/apoyos/:apoyoId — marcar confirmado o no. */
+router.patch('/jornada/:coordinadorId/apoyos/:apoyoId', conPlanPermitido, async (req, res) => {
+  if (typeof req.body?.listo !== 'boolean' || !/^\d+$/.test(req.params.apoyoId)) return res.status(400).json({ ok: false, error: 'Datos inválidos' });
+  const r = await query(
+    'UPDATE logistica_jornada_apoyos SET listo=$1 WHERE id=$2 AND campana_id=$3 AND coordinador_id=$4',
+    [req.body.listo, req.params.apoyoId, req.usuario.campana_id, req.logistica.coordinador.id]
+  );
+  if (!r.rowCount) return res.status(404).json({ ok: false, error: 'No encontrado' });
+  res.json({ ok: true });
+});
+
+/** DELETE /api/logistica/jornada/:coordinadorId/apoyos/:apoyoId */
+router.delete('/jornada/:coordinadorId/apoyos/:apoyoId', conPlanPermitido, async (req, res) => {
+  if (!/^\d+$/.test(req.params.apoyoId)) return res.status(404).json({ ok: false, error: 'No encontrado' });
+  const r = await query(
+    'DELETE FROM logistica_jornada_apoyos WHERE id=$1 AND campana_id=$2 AND coordinador_id=$3',
+    [req.params.apoyoId, req.usuario.campana_id, req.logistica.coordinador.id]
+  );
+  if (!r.rowCount) return res.status(404).json({ ok: false, error: 'No encontrado' });
+  res.json({ ok: true });
 });
 
 export default router;
