@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import PrivacidadCredencial from '../components/PrivacidadCredencial';
+import PurgaCiudadanos from '../components/PurgaCiudadanos';
 import api from '../lib/api';
 import { useAuth } from '../lib/authStore';
 
@@ -185,6 +186,9 @@ export default function ConfiguracionCampana() {
 
       {/* 🆕 Privacidad: funciones que tocan la credencial para votar */}
       <PrivacidadCredencial />
+
+      {/* 🆕 Cierre de campaña: solo el candidato */}
+      {usuario?.rol === 'candidato' && <PurgaCiudadanos />}
     </div>
   );
 }
