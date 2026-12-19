@@ -159,8 +159,8 @@ export default function JornadaCasillas({ verResumen }) {
               <div className="space-y-1.5">
                 {datos.sin_abrir.slice(0, 30).map((c) => (
                   <div key={c.id} className="flex items-center justify-between gap-2 text-xs">
-                    <span className="text-slate-300 min-w-0 truncate">Secc. {c.seccion} · {c.numero} · {c.representante || <span className="text-red-400">sin representante</span>}</span>
-                    {c.telefono && <a href={`tel:${c.telefono}`} className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold">📞 Llamar</a>}
+                    <span className="text-slate-300 min-w-0 truncate">Secc. {c.seccion} · {c.numero} · {c.representante || (c.general ? `General: ${c.general}` : <span className="text-red-400">sin representante</span>)}</span>
+                    {(c.telefono || c.telefono_general) && <a href={`tel:${c.telefono || c.telefono_general}`} className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold">📞 Llamar</a>}
                   </div>
                 ))}
               </div>
