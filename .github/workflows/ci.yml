@@ -5,8 +5,10 @@ name: Verificación antes de desplegar
 # archivo con un error de sintaxis, un import de un paquete que nunca
 # se agregó a package.json (el bug real que tumbó el backend con
 # Sentry), o el frontend que deja de compilar por un cambio a medias.
-# Es deliberadamente simple (no hay pruebas unitarias todavía) pero
-# atrapa lo más común antes de que llegue a producción.
+# También corre las pruebas de los cálculos electorales (número para
+# ganar, coaliciones, conteo rápido, estimación y jornada): si alguien
+# cambia una fórmula y rompe un resultado, aquí se nota antes de
+# que llegue a producción.
 
 on:
   push:
@@ -40,6 +42,8 @@ jobs:
             exit 1
           fi
           echo "✅ Todos los archivos del backend tienen sintaxis válida"
+      - name: Pruebas de los cálculos electorales
+        run: cd backend && npm test
 
   frontend:
     name: Frontend — compilación completa
