@@ -65,6 +65,33 @@ router.use(requiereAuth); // todo este módulo requiere sesión
  * no una certeza — un promovido con 90 puntos sigue siendo una
  * persona, no un número garantizado.
  */
+/**
+ * 🆕 GET /api/promovidos/para-mapa
+ * VELOCIDAD Y PRIVACIDAD — el mapa solo necesita 9 datos de cada
+ * persona para dibujar su punto. Antes pedía la lista completa: todos
+ * los campos de cada persona (teléfono, domicilio, notas...) y un
+ * cálculo de puntuación por fila que el mapa ni usa. Mismo alcance
+ * que la lista: cada quien ve solo lo suyo.
+ */
+router.get('/para-mapa', async (req, res) => {
+  try {
+    const params = [req.usuario.campana_id];
+    const filtro = await filtroAlcance(req.usuario, params, COLS_PROMOVIDO);
+    const r = await query(
+      `SELECT p.id, p.nombre, p.comprometido, p.partido, p.lat, p.lng,
+              s.numero AS seccion_numero, p.ultimo_contacto, p.creado_en
+       FROM promovidos p LEFT JOIN secciones s ON s.id = p.seccion_id
+       WHERE p.campana_id = $1 ${filtro}
+       ORDER BY p.creado_en DESC LIMIT 5000`,
+      params
+    );
+    res.json({ ok: true, data: r.rows, tope: 5000 });
+  } catch (e) {
+    console.error('Error en promovidos para el mapa:', e);
+    res.status(500).json({ ok: false, error: 'No se pudieron cargar los promovidos del mapa' });
+  }
+});
+
 router.get('/', async (req, res) => {
   const { seccion, registrador, buscar, orden } = req.query;
   let sql = `
