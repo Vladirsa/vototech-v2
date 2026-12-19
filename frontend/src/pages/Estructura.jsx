@@ -995,6 +995,17 @@ function PanelCasillas() {
     await api.post('/dia-eleccion/casillas', { seccion_numero: seccion, numero: numeroCasilla, representante_id: representanteId || null });
     cargar();
   };
+  // 🆕 Representante general: recorre TODAS las casillas de la sección.
+  const [generales, setGenerales] = useState(null);
+  const cargarGenerales = () => api.get('/dia-eleccion/generales').then((r) => setGenerales(r.data.data)).catch(() => setGenerales(null));
+  useEffect(() => { cargarGenerales(); }, []);
+  const asignarGeneral = async (seccion, usuarioId) => {
+    try {
+      const { data } = await api.post('/dia-eleccion/generales/asignar-seccion', { seccion_numero: seccion, usuario_id: usuarioId || null });
+      if (data.aviso) alert(data.aviso);
+      cargar(); cargarGenerales();
+    } catch (e) { alert(e.response?.data?.error || 'No se pudo asignar. Revisa tu conexión e intenta de nuevo.'); }
+  };
   const asignarSuplente = async (seccion, numeroCasilla, suplenteId) => {
     if (suplenteId === '__nuevo__') { setAltaRapidaPara({ seccion, numeroCasilla, tipo: 'suplente' }); return; }
     await api.post('/dia-eleccion/casillas', { seccion_numero: seccion, numero: numeroCasilla, suplente_id: suplenteId || null });
@@ -1071,6 +1082,19 @@ function PanelCasillas() {
             </div>
           </div>
         )}
+        {/* 🆕 Resumen de representantes generales */}
+        {generales && generales.total_casillas > 0 && (
+          <div className="bg-slate-800/40 rounded-lg p-2.5 text-[11px] text-slate-300 space-y-1">
+            <div>
+              🚗 <strong className="text-white">{generales.generales.length}</strong> representantes generales ·{' '}
+              <strong className={generales.casillas_sin_general > 0 ? 'text-amber-300' : 'text-emerald-400'}>{generales.casillas_sin_general}</strong> casillas sin general
+            </div>
+            {generales.generales.filter((g) => g.excede).map((g) => (
+              <div key={g.id} className="text-amber-300">⚠️ {g.nombre} recorre {g.casillas} casillas (la ley permite hasta {generales.maximo_por_general} urbanas o 5 rurales por general).</div>
+            ))}
+            <div className="text-slate-500">Se asignan al abrir cada sección.</div>
+          </div>
+        )}
         {/* 🆕 Búsqueda y filtro de representantes — se usa en los 2
             selectores de abajo (representante y suplente), para no
             tener que buscar entre TODA la estructura de campaña. */}
@@ -1111,6 +1135,24 @@ function PanelCasillas() {
                 )}
                 {seccionExpandida === s.seccion && casillasDeEstaSeccion.length > 0 && (
                   <div className="px-3 pb-2 space-y-2 border-t border-slate-700/50 pt-2">
+                    {/* 🆕 Representante general de la sección */}
+                    {(() => {
+                      const ids = [...new Set(casillasDeEstaSeccion.map((c) => c.representante_general_id || ''))];
+                      const actual = ids.length === 1 ? ids[0] : '';
+                      const cuantas = (id) => generales?.generales?.find((g) => g.id === id)?.casillas || 0;
+                      return (
+                        <div className="bg-indigo-500/5 border border-indigo-500/30 rounded-lg p-2 space-y-1">
+                          <label className="block text-[10px] text-slate-300 font-bold">🚗 Representante general (recorre todas las casillas de esta sección)</label>
+                          <select value={actual} onChange={(e) => asignarGeneral(s.seccion, e.target.value)}
+                            className="w-full px-2 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white text-[11px]">
+                            <option value="">{ids.length > 1 ? 'Varias personas (elige una para toda la sección)' : 'Sin representante general'}</option>
+                            {representantes.map((u) => (
+                              <option key={u.id} value={u.id}>{u.nombre}{cuantas(u.id) > 0 ? ` (ya recorre ${cuantas(u.id)} casillas)` : ''}</option>
+                            ))}
+                          </select>
+                        </div>
+                      );
+                    })()}
                     {casillasDeEstaSeccion.map((c) => (
                       <div key={c.id} className="bg-slate-900/40 rounded-lg p-2 space-y-1.5">
                         <div className="flex items-center justify-between">
