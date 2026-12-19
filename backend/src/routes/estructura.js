@@ -6,7 +6,9 @@ import PDFDocument from 'pdfkit';
 import { query } from '../db/pool.js';
 import { requiereAuth, requiereRol, revocarSesionesDe, olvidarEstadoUsuario } from '../middleware/auth.js';
 import { alcanceDe, filtroAlcance, territorioPermitido } from '../lib/alcance.js';
-import { ROLES_MANDO } from '../lib/pertenencia.js';
+import { ROLES_MANDO, soloVeLoPropio } from '../lib/pertenencia.js';
+import { filtroTerritorioSql } from '../lib/territorio.js';
+import { armarMapaPorEstructura } from '../lib/mapaEstructura.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
 import { getIo } from '../io.js';
 import { limpiarCachePermisos } from '../middleware/permisos.js';
@@ -423,6 +425,56 @@ router.get('/ficha-estructura/:municipioId', async (req, res) => {
   });
 });
 
+/**
+ * 🆕 Secciones del territorio de la campaña que el usuario puede ver
+ * (un coordinador, solo las de su alcance). Regresa filas { id, numero }.
+ */
+async function seccionesDelTerritorio(req) {
+  const estado = parseInt(req.usuario.estado_id, 10);
+  const campanaRes = await query('SELECT territorio_tipo, territorio_id FROM campanas WHERE id=$1', [req.usuario.campana_id]);
+  const params = [];
+  const filtroTerritorio = filtroTerritorioSql(campanaRes.rows[0], estado, params);
+  // El filtro de alcance agrega sus parámetros a la misma lista.
+  const filtroDeAlcance = await filtroAlcance(req.usuario, params, { seccion: 's.id' });
+  return query(
+    `SELECT s.id, s.numero FROM secciones s WHERE s.estado_id=${estado} ${filtroTerritorio} ${filtroDeAlcance}`,
+    params
+  );
+}
+
+/**
+ * 🆕 GET /api/estructura/mapa-por-estructura?nivel=responsable|rama
+ * Para pintar el mapa con un color por persona: de quién es cada
+ * sección. "responsable" = quien la tiene asignada; "rama" = su
+ * coordinador más alto. Junta las dos formas de asignar que existen
+ * (por cargo seccional y por Sectorización en el mapa).
+ */
+router.get('/mapa-por-estructura', async (req, res) => {
+  if (soloVeLoPropio(req.usuario)) return res.json({ ok: true, data: null });
+  const campanaId = req.usuario.campana_id;
+  const nivel = req.query.nivel === 'rama' ? 'rama' : 'responsable';
+  try {
+    const [secciones, usuarios, porZona, porCargo] = await Promise.all([
+      seccionesDelTerritorio(req),
+      query(`SELECT id, nombre, rol, parent_id, telefono, creado_en FROM usuarios WHERE campana_id=$1 AND activo != false`, [campanaId]),
+      query(`SELECT s.numero AS seccion, z.usuario_id FROM zonas_asignadas z JOIN secciones s ON s.id = z.seccion_id WHERE z.campana_id=$1`, [campanaId]),
+      query(`SELECT territorio_id AS seccion, id AS usuario_id FROM usuarios
+             WHERE campana_id=$1 AND rol='coord_seccional' AND territorio_tipo='seccion' AND territorio_id IS NOT NULL AND activo != false`, [campanaId]),
+    ]);
+    res.json({
+      ok: true,
+      data: armarMapaPorEstructura({
+        secciones: secciones.rows.map((x) => x.numero),
+        asignaciones: [...porZona.rows, ...porCargo.rows],
+        usuarios: usuarios.rows, nivel,
+      }),
+    });
+  } catch (e) {
+    console.error('Error en mapa por estructura:', e);
+    res.status(500).json({ ok: false, error: 'No se pudo cargar el mapa por estructura' });
+  }
+});
+
 router.get('/cobertura-mapa', async (req, res) => {
   const campanaId = req.usuario.campana_id;
   const estadoId = req.usuario.estado_id;
@@ -438,7 +490,10 @@ router.get('/cobertura-mapa', async (req, res) => {
   // fuentes: el responsable "formal" por rol, y cualquier asignación
   // hecha desde Sectorización.
   const [secciones, responsablesPorRol, responsablesPorZona, actividad] = await Promise.all([
-    query(`SELECT DISTINCT s.numero FROM casillas c JOIN secciones s ON s.id = c.seccion_id WHERE c.campana_id=$1`, [campanaId]),
+    // 🔧 Antes solo se evaluaban las secciones que ya tenían casillas dadas
+    // de alta: sin casillas, el mapa de cobertura salía vacío aunque hubiera
+    // responsables. Ahora se evalúan todas las secciones del territorio.
+    seccionesDelTerritorio(req),
     query(`SELECT territorio_id FROM usuarios WHERE campana_id=$1 AND rol='coord_seccional' AND territorio_tipo='seccion' AND territorio_id IS NOT NULL AND activo != false`, [campanaId]),
     query(
       `SELECT s.numero FROM zonas_asignadas z JOIN secciones s ON s.id = z.seccion_id WHERE z.campana_id=$1`,
