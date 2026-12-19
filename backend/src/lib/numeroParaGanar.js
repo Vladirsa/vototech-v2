@@ -12,8 +12,7 @@ import { query } from '../db/pool.js';
  *  1. Los votos propios son la SUMA de los partidos que postulan al
  *     candidato (coalición o candidatura común), no un solo partido.
  *  2. El rival es el partido más votado que NO está en la coalición.
- *     (Límite conocido: si el rival también va en coalición, sus
- *     aliados todavía no se suman — queda para una fase posterior.)
+ *     Si la campaña captura la coalición del rival, sus votos se suman.
  *  3. Los votos se ajustan a la participación esperada de la elección
  *     que viene (una intermedia tiene menos votantes que una presidencial).
  *  4. El avance son SOLO los promovidos que dijeron "sí", por un factor
@@ -59,7 +58,7 @@ export function clasificarPorMargen(margenPts) {
 }
 
 /** Cálculo completo de una sección. */
-export function calcularSeccion({ votos, listaNominal = 0, partidos, factorParticipacion = 1, colchonPct = COLCHON_PCT_DEFECTO, comprometidos = 0, factorCumplimiento = FACTOR_CUMPLIMIENTO }) {
+export function calcularSeccion({ votos, listaNominal = 0, partidos, partidosRival = null, factorParticipacion = 1, colchonPct = COLCHON_PCT_DEFECTO, comprometidos = 0, factorCumplimiento = FACTOR_CUMPLIMIENTO }) {
   const mios = new Set(partidos);
   let propios = 0, total = 0, rival = null, votosRival = 0, masVotado = null, votosMasVotado = -1;
   for (const [partido, v0] of Object.entries(votos || {})) {
@@ -68,6 +67,14 @@ export function calcularSeccion({ votos, listaNominal = 0, partidos, factorParti
     if (v > votosMasVotado) { votosMasVotado = v; masVotado = partido; }
     if (mios.has(partido)) propios += v;
     else if (v > votosRival) { votosRival = v; rival = partido; }
+  }
+  // 🆕 Rival en coalición: si la campaña indicó qué partidos postulan al
+  // rival, sus votos se suman. Si un tercero fuera de esa coalición
+  // resulta más votado que toda la coalición rival, el rival es ese tercero.
+  const rivales = Array.isArray(partidosRival) ? partidosRival.filter((p) => p && !mios.has(p)) : [];
+  if (rivales.length > 0) {
+    const sumaRival = rivales.reduce((a, p) => a + (Number(votos?.[p]) || 0), 0);
+    if (sumaRival >= votosRival) { votosRival = sumaRival; rival = rivales.join('+'); }
   }
   const margenPts = total > 0 ? ((propios - votosRival) / total) * 100 : 0;
   const rivalEsperado = votosRival * factorParticipacion;
@@ -108,9 +115,26 @@ export function asegurarColumnasEstrategia() {
     columnasListas = query(
       `ALTER TABLE campanas
          ADD COLUMN IF NOT EXISTS coalicion TEXT[],
+         ADD COLUMN IF NOT EXISTS coalicion_rival TEXT[],
          ADD COLUMN IF NOT EXISTS participacion_esperada NUMERIC(5,2),
          ADD COLUMN IF NOT EXISTS colchon_pct NUMERIC(5,2)`
     ).catch((e) => { columnasListas = null; throw e; });
   }
   return columnasListas;
+}
+
+/**
+ * 🆕 Lee de la campaña todo lo que el cálculo necesita, en un solo
+ * lugar, para que TODAS las pantallas usen los mismos supuestos.
+ */
+export async function cargarEstrategia(campanaId) {
+  await asegurarColumnasEstrategia();
+  const r = await query('SELECT partido, coalicion, coalicion_rival, participacion_esperada, colchon_pct FROM campanas WHERE id=$1', [campanaId]);
+  const c = r.rows[0] || {};
+  return {
+    partidos: partidosDelCandidato(c),
+    partidosRival: Array.isArray(c.coalicion_rival) && c.coalicion_rival.length > 0 ? c.coalicion_rival.map((p) => String(p).toLowerCase()) : null,
+    colchonPct: c.colchon_pct != null ? Number(c.colchon_pct) : COLCHON_PCT_DEFECTO,
+    participacionEsperadaPct: c.participacion_esperada != null ? Number(c.participacion_esperada) : null,
+  };
 }
