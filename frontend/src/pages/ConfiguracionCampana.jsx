@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import PrivacidadCredencial from '../components/PrivacidadCredencial';
 import api from '../lib/api';
 import { useAuth } from '../lib/authStore';
 
@@ -181,6 +182,9 @@ export default function ConfiguracionCampana() {
           {guardando ? 'Guardando...' : 'Guardar cambios'}
         </button>
       </div>
+
+      {/* 🆕 Privacidad: funciones que tocan la credencial para votar */}
+      <PrivacidadCredencial />
     </div>
   );
 }

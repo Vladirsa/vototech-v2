@@ -47,7 +47,7 @@ export default function AfiliacionPublica() {
     fd.append('calle', calle);
     fd.append('consentimiento', 'true');
     if (ubicacion) { fd.append('lat', ubicacion.lat); fd.append('lng', ubicacion.lng); }
-    if (consentimientoCredencial) {
+    if (consentimientoCredencial && campana.permite_foto_credencial) {
       fd.append('consentimiento_credencial', 'true');
       if (credencialFrente) fd.append('credencial_frente', credencialFrente);
       if (credencialReverso) fd.append('credencial_reverso', credencialReverso);
@@ -127,6 +127,8 @@ export default function AfiliacionPublica() {
 
           {/* Credencial — consentimiento SEPARADO, aparte del general,
               por ser un dato de identificación más sensible. */}
+          {/* 🆕 Solo aparece si la campaña encendió esta función (apagada por defecto). */}
+          {campana.permite_foto_credencial && (
           <div className="border-t border-slate-800 pt-3 space-y-2">
             <label className="flex items-start gap-2 text-[10px] text-slate-400 cursor-pointer">
               <input type="checkbox" checked={consentimientoCredencial} onChange={(e) => setConsentimientoCredencial(e.target.checked)} className="mt-0.5" />
@@ -154,6 +156,7 @@ export default function AfiliacionPublica() {
               </div>
             )}
           </div>
+          )}
 
           <button onClick={enviar} disabled={estado === 'enviando' || !consentimiento}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-sm font-bold disabled:opacity-40">

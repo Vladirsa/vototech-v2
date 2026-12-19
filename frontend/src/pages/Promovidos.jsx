@@ -95,6 +95,12 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
   const [leyendoCredencial, setLeyendoCredencial] = useState(false);
   const [avisoCredencial, setAvisoCredencial] = useState(null);
   const inputCredencial = useRef(null);
+  // 🆕 El botón de leer credencial solo aparece si la campaña encendió
+  // esa función en Administración → Configuración (apagada por defecto).
+  const [lecturaIA, setLecturaIA] = useState(false);
+  useEffect(() => {
+    api.get('/auth/privacidad-credencial').then((r) => setLecturaIA(r.data?.data?.lectura_credencial_ia === true)).catch(() => setLecturaIA(false));
+  }, []);
 
   const actualizar = (campo, valor) => setForm((f) => ({ ...f, [campo]: valor }));
 
@@ -186,6 +192,7 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
             🆕 Rediseñado para que se vea como un botón real — antes
             era texto con un fondo sutil, y la gente no se daba cuenta
             de que ahí se podía tocar. */}
+        {lecturaIA && (<>
         <label className={`block rounded-xl p-4 cursor-pointer transition-transform active:scale-[0.98] ${leyendoCredencial ? 'bg-slate-700' : 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-lg shadow-indigo-500/30'}`}>
           <div className="flex items-center justify-center gap-3">
             <span className="text-3xl">{leyendoCredencial ? '⏳' : '📇'}</span>
@@ -197,7 +204,8 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
           <input ref={inputCredencial} type="file" accept="image/*" capture="environment" className="hidden"
             onChange={(e) => leerCredencialConIA(e.target.files[0])} disabled={leyendoCredencial} />
         </label>
-        <p className="text-[9px] text-slate-500 text-center">La foto no se guarda — solo se lee el texto una vez</p>
+        <p className="text-[9px] text-slate-500 text-center">La foto no se guarda: solo se lee el texto una vez. Pide permiso a la persona antes de tomarla.</p>
+        </>)}
         {avisoCredencial && (
             <div className={`mt-2 text-[10px] rounded-lg px-2 py-1.5 ${avisoCredencial.confianza === 'alta' ? 'bg-emerald-500/10 text-emerald-300' : avisoCredencial.confianza === 'media' ? 'bg-amber-500/10 text-amber-300' : 'bg-red-500/10 text-red-300'}`}>
               {avisoCredencial.confianza === 'alta' ? '✅ Leída con buena claridad' : avisoCredencial.confianza === 'media' ? '⚠️ Revisa los datos, algo pudo no leerse bien' : `⚠️ ${avisoCredencial.advertencia || 'No se leyó bien, revisa o captura a mano'}`}
