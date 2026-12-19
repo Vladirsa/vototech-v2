@@ -53,7 +53,16 @@ router.get('/secciones/:estadoId', async (req, res) => {
   if (!Number.isInteger(estadoId) || estadoId < 1 || estadoId > 32) {
     return res.status(400).json({ ok: false, error: 'Estado inválido' });
   }
-  const guardado = cacheSecciones.get(estadoId);
+  // 🆕 VELOCIDAD — una campaña municipal o distrital ya no descarga el
+  // mapa de TODO el estado (en el Estado de México son ~20 MB), solo
+  // el de su territorio. La app manda ?tipo=municipio&id=106. Si el
+  // filtro no encuentra nada, se manda el estado completo como antes.
+  const TIPOS_TERRITORIO = { municipio: 'm.clave_ine', distrito_local: 's.distrito_local', distrito_federal: 's.distrito_federal', seccion: 's.numero' };
+  const tipoTerritorio = TIPOS_TERRITORIO[req.query.tipo] ? req.query.tipo : null;
+  const idTerritorio = tipoTerritorio ? parseInt(req.query.id, 10) : NaN;
+  const conFiltro = tipoTerritorio && Number.isInteger(idTerritorio);
+  const claveCache = conFiltro ? `${estadoId}|${tipoTerritorio}|${idTerritorio}` : estadoId;
+  const guardado = cacheSecciones.get(claveCache);
   if (guardado && guardado.hasta > Date.now()) {
     res.set('Cache-Control', 'public, max-age=60');
     return res.json(guardado.cuerpo);
@@ -72,12 +81,15 @@ router.get('/secciones/:estadoId', async (req, res) => {
     // número — con el nombre como texto, la comparación nunca
     // coincidía y el mapa se veía completamente vacío en cualquier
     // campaña de un solo municipio (como "alejandro").
-    const resultado = await query(
+    const consulta = (filtro, params) => query(
       `SELECT s.numero as seccion, m.clave_ine as municipio, m.nombre as municipio_nombre, s.distrito_local, s.distrito_federal, s.geometria
        FROM secciones s JOIN municipios m ON m.id = s.municipio_id
-       WHERE s.estado_id = $1 AND s.geometria IS NOT NULL`,
-      [estadoId]
+       WHERE s.estado_id = $1 AND s.geometria IS NOT NULL ${filtro}`,
+      params
     );
+    let resultado = conFiltro ? await consulta(`AND ${TIPOS_TERRITORIO[tipoTerritorio]} = $2`, [estadoId, idTerritorio]) : null;
+    const soloTerritorio = !!resultado && resultado.rows.length > 0;
+    if (!soloTerritorio) resultado = await consulta('', [estadoId]);
     const featureCollection = {
       type: 'FeatureCollection',
       features: resultado.rows.map((r) => ({
@@ -92,8 +104,10 @@ router.get('/secciones/:estadoId', async (req, res) => {
     // usar modo incógnito para probar cambios. Con 1 minuto, el mapa
     // sigue cargando rápido en el uso normal, pero un cambio real se
     // nota casi de inmediato.
-    const cuerpo = { ok: true, data: featureCollection };
-    cacheSecciones.set(estadoId, { hasta: Date.now() + 5 * 60 * 1000, cuerpo });
+    const cuerpo = { ok: true, data: featureCollection, solo_territorio: soloTerritorio };
+    // Tope de memoria: si se juntan muchos territorios guardados, se suelta el más viejo.
+    if (cacheSecciones.size >= 40) cacheSecciones.delete(cacheSecciones.keys().next().value);
+    cacheSecciones.set(soloTerritorio ? claveCache : estadoId, { hasta: Date.now() + 5 * 60 * 1000, cuerpo });
     res.set('Cache-Control', 'public, max-age=60');
     res.json(cuerpo);
   } catch (e) {
