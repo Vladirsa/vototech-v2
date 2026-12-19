@@ -1465,6 +1465,14 @@ export default function Estructura() {
   // información sensible de estructura. Solo Candidato, Jefe de
   // Campaña y Coord. General deben verla.
   const esAltoMando = ['candidato', 'jefe_campana', 'coord_general'].includes(usuario?.rol);
+  // 🆕 Grupos de pestañas (los de casillas y regiones solo los ve el alto mando).
+  const gruposDeVistas = [
+    { clave: 'equipo', icono: '👥', nombre: 'Equipo', vistas: [['organigrama', '🌳 Organigrama'], ['lista', '📋 Lista'], ['ficha-persona', '🔍 Ficha de persona'], ['gamificacion', '🏆 Ranking']] },
+    { clave: 'casillas', icono: '🗳️', nombre: 'Casillas', vistas: esAltoMando ? [['representantes-ine', '🙋 Representantes'], ['cobertura-casillas', '📍 Cobertura']] : [] },
+    { clave: 'revision', icono: '🔎', nombre: 'Revisión', vistas: [['detector-responsables', '⚠️ Auditoría'], ['historico', '🕐 Histórico']] },
+    { clave: 'ajustes', icono: '⚙️', nombre: 'Ajustes', vistas: [['codigos', '🎟️ Códigos'], ...(esAltoMando ? [['regiones', '🌎 Regiones']] : []), ['permisos', '🔐 Permisos']] },
+  ].filter((g) => g.vistas.length > 0);
+  const grupoActivo = gruposDeVistas.find((g) => g.vistas.some(([clave]) => clave === vista)) || gruposDeVistas[0];
   const [gamificacion, setGamificacion] = useState([]);
   const [cobertura, setCobertura] = useState(null);
   const [seccionExpandida, setSeccionExpandida] = useState(null);
@@ -1486,7 +1494,8 @@ export default function Estructura() {
       });
     api.get('/estructura/vacantes/catalogo').then((r) => setVacantes(r.data.data)).catch(() => setVacantes([]));
     api.get('/estructura/alertas/rama-dormida').then((r) => setAlertasRama(r.data.data)).catch(() => setAlertasRama([]));
-    api.get('/estructura/representantes-ine').then((r) => setRepresentantesIne(r.data.data)).catch(() => setRepresentantesIne([]));
+    // 🔧 Se quitó una petición a /representantes-ine: guardaba su resultado en una
+    // función que no existía, así que fallaba en silencio cada vez que se abría la pantalla.
     api.get('/estructura/gamificacion').then((r) => setGamificacion(r.data.data)).catch(() => setGamificacion([]));
     api.get('/estructura/cobertura-casillas').then((r) => setCobertura(r.data.data)).catch(() => setCobertura(null));
   };
@@ -1644,26 +1653,29 @@ export default function Estructura() {
           </div>
         )}
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex gap-2 flex-wrap">
-            <button onClick={() => setVista('ficha-persona')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'ficha-persona' ? 'bg-teal-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🔍 Ficha de Persona</button>
-            <button onClick={() => setVista('detector-responsables')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'detector-responsables' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-400'}`}>⚠️ Auditoría de Estructura</button>
-            <button onClick={() => setVista('historico')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'historico' ? 'bg-slate-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🕐 Histórico</button>
-            <button onClick={() => setVista('organigrama')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'organigrama' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🌳 Organigrama</button>
-            <button onClick={() => setVista('lista')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'lista' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>📋 Lista</button>
-            <button onClick={() => setVista('codigos')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'codigos' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🎟️ Códigos masivos</button>
-            {esAltoMando && (
-              <>
-                <button onClick={() => setVista('representantes-ine')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'representantes-ine' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🗳️ Representante de Casilla</button>
-              </>
+          {/* 🆕 Las 12 pestañas, ordenadas en 4 grupos. Arriba se elige el
+              grupo y abajo la vista: en celular ya no hay que buscar entre
+              tres renglones de botones. */}
+          <div className="w-full space-y-2">
+            <div className={`grid gap-1.5 ${gruposDeVistas.length === 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+              {gruposDeVistas.map((g) => (
+                <button key={g.clave} type="button" aria-pressed={grupoActivo?.clave === g.clave}
+                  onClick={() => { if (grupoActivo?.clave !== g.clave) setVista(g.vistas[0][0]); }}
+                  className={`py-2.5 rounded-xl text-[11px] font-bold leading-tight ${grupoActivo?.clave === g.clave ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-400'}`}>
+                  <span className="block text-base leading-none mb-0.5">{g.icono}</span>{g.nombre}
+                </button>
+              ))}
+            </div>
+            {grupoActivo && grupoActivo.vistas.length > 1 && (
+              <div className="flex gap-1.5 flex-wrap">
+                {grupoActivo.vistas.map(([clave, etiqueta]) => (
+                  <button key={clave} type="button" onClick={() => setVista(clave)} aria-pressed={vista === clave}
+                    className={`px-3 py-2 rounded-full text-xs font-bold ${vista === clave ? 'bg-slate-200 text-slate-900' : 'bg-slate-800 text-slate-400'}`}>
+                    {etiqueta}
+                  </button>
+                ))}
+              </div>
             )}
-            <button onClick={() => setVista('gamificacion')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'gamificacion' ? 'bg-amber-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🏆 Ranking</button>
-            {esAltoMando && (
-              <button onClick={() => setVista('cobertura-casillas')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'cobertura-casillas' ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🗳️ Cobertura de Casillas</button>
-            )}
-            {esAltoMando && (
-              <button onClick={() => setVista('regiones')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'regiones' ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🌎 Regiones</button>
-            )}
-            <button onClick={() => setVista('permisos')} className={`px-3 py-1.5 rounded-full text-xs font-bold ${vista === 'permisos' ? 'bg-purple-600 text-white' : 'bg-slate-800 text-slate-400'}`}>🔐 Permisos por Rol</button>
           </div>
           {vista === 'ficha-persona' && (
             <div className="space-y-4">
