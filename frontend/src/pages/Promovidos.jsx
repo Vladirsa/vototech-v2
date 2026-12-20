@@ -79,6 +79,8 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
   const [masDetalles, setMasDetalles] = useState(false);
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
+  // 🛡️ Si la sección ya tiene tantos promovidos como electores, solo un mando puede registrar de todos modos.
+  const [puedeForzarTope, setPuedeForzarTope] = useState(false);
   // 🆕 Info derivada de la sección (municipio, distritos) — se llena
   // sola al escribir el número, sin que la persona tenga que saberla.
   const [infoSeccion, setInfoSeccion] = useState(null);
@@ -142,7 +144,7 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
     if (inputCredencial.current) inputCredencial.current.value = '';
   };
 
-  const guardar = async () => {
+  const guardar = async (forzarTope = false) => {
     if (!form.consentimiento) { setError('Se requiere el consentimiento del ciudadano (LFPDPPP)'); return; }
     setGuardando(true);
     const datos = {
@@ -155,6 +157,7 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
       lat: form.lat ?? undefined,
       lng: form.lng ?? undefined,
       encuesta: form.necesidad_principal ? { necesidad_principal: form.necesidad_principal } : undefined,
+      forzar_tope: forzarTope === true ? true : undefined,
     };
     try {
       const { data } = await api.post('/promovidos', datos);
@@ -162,6 +165,8 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
       // sección distinta a la que se escribió, se avisa — no bloquea
       // el guardado, pero conviene revisarlo.
       if (data.alerta_seccion_no_coincide) alert(data.alerta_seccion_no_coincide);
+      // 🛡️ Aviso de tope: la sección ya va por arriba del 60 % de sus electores.
+      if (data.aviso_tope_seccion) alert(data.aviso_tope_seccion);
       onGuardado();
     } catch (err) {
       if (!err.response) {
@@ -174,6 +179,7 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
         alert('📡 Sin señal — este promovido se guardó en tu celular y se enviará automáticamente en cuanto haya conexión.');
         onGuardado();
       } else {
+        setPuedeForzarTope(err.response?.data?.tope_seccion === true && err.response?.data?.puede_forzar === true);
         setError(err.response?.data?.error || 'Error al guardar');
       }
     }
@@ -185,6 +191,12 @@ export function ModalAgregar({ onCerrar, onGuardado, seccionInicial }) {
       <div className="bg-slate-900 border border-slate-700 rounded-t-2xl md:rounded-2xl w-full max-w-md p-5 space-y-3 max-h-[90vh] overflow-y-auto">
         <h2 className="text-lg font-black text-white">🤝 Nuevo Promovido</h2>
         {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 text-xs rounded-lg px-3 py-2">{error}</div>}
+        {puedeForzarTope && (
+          <button onClick={() => guardar(true)} disabled={guardando}
+            className="w-full py-2 rounded-lg bg-amber-600 text-white text-xs font-bold disabled:opacity-50">
+            Registrar de todos modos (queda en la bitácora)
+          </button>
+        )}
 
         {/* 🆕 Lectura de credencial INE — llena nombre, sección y
             domicilio de un jalón. La foto nunca se guarda, solo el
@@ -720,7 +732,7 @@ function ModalImportar({ onCerrar, onImportado }) {
         {resultado && !resultado.error && (
           <div className="space-y-3">
             <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 text-sm text-emerald-300">
-              ✅ {resultado.importados} importados · {resultado.duplicados} ya existían (se omitieron) · {resultado.errores} con error{resultado.bloqueados > 0 ? ` · ${resultado.bloqueados} no se subieron porque pidieron que se borraran sus datos` : ''}
+              ✅ {resultado.importados} importados · {resultado.duplicados} ya existían (se omitieron) · {resultado.errores} con error{resultado.bloqueados_tope > 0 ? ` · ${resultado.bloqueados_tope} no se subieron porque su sección ya tiene tantos promovidos como electores` : ''}{resultado.bloqueados > 0 ? ` · ${resultado.bloqueados} no se subieron porque pidieron que se borraran sus datos` : ''}
             </div>
             <button onClick={onCerrar} className="w-full py-2.5 rounded-lg bg-indigo-600 text-white text-sm font-bold">Cerrar</button>
           </div>

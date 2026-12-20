@@ -6,6 +6,7 @@ import Promovidos from './Promovidos';
 import Agenda from './Agenda';
 import Logistica from './Logistica';
 import Incidencias from './Incidencias';
+import ControlCalidadPromovidos from './ControlCalidadPromovidos';
 
 /**
  * 🆕 "Movilización y Operación" — 4 módulos combinados en pestañas.
@@ -77,16 +78,19 @@ export default function MovilizacionOperacion() {
   // Logística e Incidencias son para coordinadores, no para un
   // promotor en campo.
   const esPromotor = useAuth((s) => s.usuario?.rol) === 'promotor';
+  // 🛡️ El control de calidad es solo para coordinadores y mandos (el servidor también lo exige).
+  const puedeControl = ['candidato', 'jefe_campana', 'coord_general', 'coord_regional', 'coord_distrital', 'coord_municipal', 'coord_seccional'].includes(useAuth((s) => s.usuario?.rol));
   const TABS_TODAS = [
     { id: 'promovidos', ic: '🤝', label: 'Promovidos' },
     { id: 'agenda', ic: '📅', label: 'Agenda' },
     { id: 'logistica', ic: '🚚', label: 'Logística' },
     { id: 'incidencias', ic: '🚨', label: 'Incidencias' },
     { id: 'duplicados', ic: '🔁', label: 'Duplicados' },
+    { id: 'control', ic: '🛡️', label: 'Control de calidad' },
   ];
   const TABS = esPromotor
     ? TABS_TODAS.filter((t) => t.id === 'promovidos' || t.id === 'duplicados')
-    : TABS_TODAS;
+    : TABS_TODAS.filter((t) => t.id !== 'control' || puedeControl);
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -113,6 +117,7 @@ export default function MovilizacionOperacion() {
           {tab === 'logistica' && <Logistica />}
           {tab === 'incidencias' && <Incidencias />}
           {tab === 'duplicados' && <PanelDuplicados />}
+          {tab === 'control' && puedeControl && <ControlCalidadPromovidos />}
         </div>
       </div>
     </div>
