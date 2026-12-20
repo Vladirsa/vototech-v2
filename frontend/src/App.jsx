@@ -35,6 +35,7 @@ const Diagnostico = lazy(() => import('./pages/Diagnostico'));
 const EncuestaPublica = lazy(() => import('./pages/EncuestaPublica'));
 const AfiliacionPublica = lazy(() => import('./pages/AfiliacionPublica'));
 const Cotizador = lazy(() => import('./pages/Cotizador'));
+const CotizacionPublica = lazy(() => import('./pages/CotizacionPublica'));
 const Landing = lazy(() => import('./pages/Landing'));
 const TerminosPublico = lazy(() => import('./pages/TerminosPublico'));
 const ContratoPublico = lazy(() => import('./pages/ContratoPublico'));
@@ -96,6 +97,7 @@ export default function App() {
             <Route path="/encuesta/:id" element={<EncuestaPublica />} />
             <Route path="/afiliate/:subdominio" element={<AfiliacionPublica />} />
             <Route path="/cotizar" element={<Cotizador />} />
+            <Route path="/cotizacion/:token" element={<CotizacionPublica />} />
             <Route path="/terminos" element={<TerminosPublico />} />
             <Route path="/contrato" element={<ContratoPublico />} />
             <Route path="/postura-legal" element={<PosturaLegal />} />

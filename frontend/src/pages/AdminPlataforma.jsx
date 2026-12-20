@@ -531,9 +531,14 @@ export default function AdminPlataforma() {
                     <div className="text-xs font-bold text-emerald-400 mt-0.5">
                       Se le mostró: ${l.precio_min?.toLocaleString()} – ${l.precio_max?.toLocaleString()}
                     </div>
+                    {l.cotizacion_token && (
+                      <div className="text-[10px] text-slate-400 mt-0.5">
+                        📄 Plan {l.cotizacion_plan === 'premium' ? 'Premium' : 'Básico'} · {l.cotizacion_vista_en ? '👁 Ya abrió su cotización' : 'Aún no abre su cotización'}
+                      </div>
+                    )}
                   </div>
                   <div className="flex gap-1.5 flex-shrink-0">
-                    <a href={`https://wa.me/52${l.telefono?.replace(/\D/g, '')}`} target="_blank" rel="noreferrer"
+                    <a href={`https://wa.me/52${l.telefono?.replace(/\D/g, '')}${l.cotizacion_token ? `?text=${encodeURIComponent(`Hola ${String(l.nombre).split(' ')[0]}, soy Vladímir, de HetNa CnC. Aquí está tu cotización de VotoTech: ${window.location.origin}/cotizacion/${l.cotizacion_token}`)}` : ''}`} target="_blank" rel="noreferrer"
                       className="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[10px] font-bold">📲</a>
                     <button onClick={() => marcarContactado(l.id)} className="px-2.5 py-1.5 rounded-lg bg-slate-700 text-slate-300 text-[10px] font-bold">✅</button>
                   </div>

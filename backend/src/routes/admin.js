@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { Readable } from 'stream';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
+import { asegurarTablaCotizaciones } from '../lib/cotizacionDb.js';
 import { query } from '../db/pool.js';
 import { requiereSuperAdmin } from '../middleware/superAdmin.js';
 import { generarToken } from '../middleware/auth.js';
@@ -919,8 +920,13 @@ router.post('/importar-cartografia-estado', upload.single('geojson'), async (req
  * inmediato qué les mostraste, sin tener que adivinar ni preguntar.
  */
 router.get('/leads-comerciales', async (req, res) => {
+  await asegurarTablaCotizaciones();
   const resultado = await query(
-    `SELECT l.*, e.nombre as estado_nombre FROM leads_comerciales l
+    `SELECT l.*, e.nombre as estado_nombre,
+            (SELECT c.token FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_token,
+            (SELECT c.plan FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_plan,
+            (SELECT c.vista_en FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_vista_en
+     FROM leads_comerciales l
      LEFT JOIN estados e ON e.id = l.estado_id
      ORDER BY l.contactado ASC, l.creado_en DESC`
   );

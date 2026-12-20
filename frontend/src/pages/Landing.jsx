@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 
 /**
@@ -124,12 +125,21 @@ const PROXIMOS_SERVICIOS = [
   },
 ];
 
+// 🆕 UNA SOLA PÁGINA PÚBLICA: la portada oficial es vototech.com.mx (más rápida, con blog,
+// precios y SEO). Quien abra la raíz de la app desde otra dirección (vototech-v2.vercel.app)
+// se manda a la portada oficial; el acceso al sistema es /login y el cotizador /cotizar.
+const SITIO_OFICIAL = 'https://vototech.com.mx';
+
 export default function Landing() {
   // 🆕 Si se abre como APP INSTALADA (no en el navegador), no se muestra
   // la página de presentación: se entra directo al sistema.
   const esAppInstalada = typeof window !== 'undefined'
     && (window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true);
+  const debeIrAlSitio = typeof window !== 'undefined' && !esAppInstalada && !import.meta.env.DEV
+    && !/(^|\.)vototech\.com\.mx$/.test(window.location.hostname);
+  useEffect(() => { if (debeIrAlSitio) window.location.replace(SITIO_OFICIAL); }, [debeIrAlSitio]);
   if (esAppInstalada) return <Navigate to="/app" replace />;
+  if (debeIrAlSitio) return <div className="min-h-screen bg-slate-950 flex items-center justify-center text-slate-500 text-sm">Abriendo VotoTech...</div>;
   return (
     <div className="min-h-screen bg-slate-950 text-white">
       {/* Barra superior */}

@@ -9,6 +9,13 @@ import { subirPrivado } from '../lib/almacenamientoPrivado.js';
 import { leerPrivacidadCredencial } from '../lib/privacidadCredencial.js';
 import { quitarDeListaNoRegistrar } from '../lib/bajaDatos.js';
 import { asegurarColumnasControl, enlaceVigente, primerNombre } from '../lib/confiabilidadPromotores.js';
+import {
+  calcularPlanes, compararEstadoVsMunicipios, familiaDePrecio, cotizacionVigente, fechaVigencia, telefonoMexicano,
+  TIPOS_ELECCION, NOMBRE_TIPO, VIGENCIA_DIAS, CARACTERISTICAS,
+} from '../lib/cotizacion.js';
+import { generarPdfCotizacion } from '../lib/cotizacionPdf.js';
+import { enviarCorreoCotizacion } from '../lib/correoCotizacion.js';
+import { asegurarTablaCotizaciones } from '../lib/cotizacionDb.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -323,50 +330,250 @@ router.post('/afiliar/:subdominio', limiteAfiliacion, upload.fields([{ name: 'cr
 // un rango, nunca un número exacto.
 // ═══════════════════════════════════════════════════════════════
 
-// 🆕 NUEVA TABLA — cobro MENSUAL, con 2 planes (Básico y Premium),
-// escalando según tipo de elección y número real de electores. Ya
-// no es un precio único por campaña — es una suscripción mientras
-// dure el contrato.
-const TABLA_MUNICIPAL = [
-  { hasta: 10000, basico: 4000, premium: 9000 },
-  { hasta: 30000, basico: 6000, premium: 14000 },
-  { hasta: 80000, basico: 12000, premium: 27000 },
-  { hasta: 200000, basico: 25000, premium: 55000 },
-  { hasta: Infinity, basico: 40000, premium: 75000 },
-];
-const TABLA_JUDICIAL = {
-  juez: { basico: 4000, premium: 8000 },
-  magistrado: { basico: 8000, premium: 16000 },
-  ministro: { basico: 15000, premium: 30000 },
-};
-const TABLA_DISTRITAL = { basico: 20000, premium: 45000 };
-const TABLA_ESTATAL = { basico: 50000, premium: 115000 }; // punto medio del rango $80k-$150k premium
+// ── Los precios viven en lib/cotizacion.js (una sola fuente para cotizador, PDF y correo) ──
 
-router.post('/cotizar', async (req, res) => {
-  const { tipo_eleccion, estado_id, electores_aproximados, cargo_judicial } = req.body;
-  if (!tipo_eleccion) return res.status(400).json({ ok: false, error: 'Falta el tipo de elección' });
+const limiteTerritorio = rateLimit({ windowMs: 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Demasiadas consultas. Espera un momento.' } });
+const limiteCotizarCalculo = rateLimit({ windowMs: 15 * 60 * 1000, max: 60, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Demasiadas cotizaciones. Intenta en unos minutos.' } });
+const limiteCotizacionNueva = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Ya generamos varias cotizaciones desde tu conexión. Escríbenos por WhatsApp.' } });
+const limiteCotizacionLeer = rateLimit({ windowMs: 15 * 60 * 1000, max: 40, standardHeaders: true, legacyHeaders: false, message: { ok: false, error: 'Demasiadas consultas.' } });
 
-  let basico, premium, nota = '';
+const enteroEn = (v, min, max) => { const n = Number(v); return Number.isInteger(n) && n >= min && n <= max ? n : null; };
 
-  if (tipo_eleccion === 'judicial') {
-    const t = TABLA_JUDICIAL[cargo_judicial] || TABLA_JUDICIAL.juez;
-    basico = t.basico; premium = t.premium;
-    nota = 'Las elecciones judiciales tienen topes de gasto mucho menores por ley — por eso el precio es más bajo que una campaña política tradicional.';
-  } else if (tipo_eleccion === 'gobernador' || tipo_eleccion === 'senador') {
-    basico = TABLA_ESTATAL.basico; premium = TABLA_ESTATAL.premium;
-    nota = 'Cubre todo el estado — el precio final varía según el tamaño real del padrón electoral estatal.';
-  } else if (tipo_eleccion === 'dip_local' || tipo_eleccion === 'dip_federal') {
-    basico = TABLA_DISTRITAL.basico; premium = TABLA_DISTRITAL.premium;
-    nota = 'Un distrito agrupa varios municipios — el precio final depende de cuántas secciones tiene tu distrito específico.';
-  } else {
-    // Municipal / Presidente de Comunidad — por número real de electores (lista nominal)
-    const electores = parseInt(electores_aproximados) || 0;
-    const tramo = TABLA_MUNICIPAL.find((t) => electores <= t.hasta) || TABLA_MUNICIPAL[TABLA_MUNICIPAL.length - 1];
-    basico = tramo.basico; premium = tramo.premium;
-    nota = `Con base en ~${electores.toLocaleString()} electores — el precio final se confirma con el padrón oficial de tu municipio.`;
+/** GET /api/publico/territorio/estados — los 32 estados, con cuántos municipios ya tienen electores cargados. */
+router.get('/territorio/estados', limiteTerritorio, async (req, res) => {
+  const r = await query(
+    `SELECT e.id, e.nombre,
+            COALESCE(SUM(s.lista_nominal),0)::int AS lista_nominal,
+            COUNT(DISTINCT s.municipio_id) FILTER (WHERE s.lista_nominal > 0)::int AS municipios_con_dato
+     FROM estados e LEFT JOIN secciones s ON s.estado_id = e.id
+     GROUP BY e.id, e.nombre ORDER BY e.nombre`
+  );
+  res.json({ ok: true, data: r.rows });
+});
+
+/** GET /api/publico/territorio/municipios?estado_id= — municipios con su lista nominal (suma de sus secciones). */
+router.get('/territorio/municipios', limiteTerritorio, async (req, res) => {
+  const estadoId = enteroEn(req.query.estado_id, 1, 99);
+  if (!estadoId) return res.status(400).json({ ok: false, error: 'Elige un estado.' });
+  const r = await query(
+    `SELECT m.id, m.nombre, COALESCE(SUM(s.lista_nominal),0)::int AS lista_nominal, COUNT(s.id)::int AS secciones
+     FROM municipios m LEFT JOIN secciones s ON s.municipio_id = m.id
+     WHERE m.estado_id = $1 GROUP BY m.id, m.nombre ORDER BY m.nombre`,
+    [estadoId]
+  );
+  res.json({ ok: true, data: r.rows });
+});
+
+/** GET /api/publico/territorio/distritos?estado_id=&tipo=federal|local */
+router.get('/territorio/distritos', limiteTerritorio, async (req, res) => {
+  const estadoId = enteroEn(req.query.estado_id, 1, 99);
+  if (!estadoId) return res.status(400).json({ ok: false, error: 'Elige un estado.' });
+  const col = req.query.tipo === 'local' ? 'distrito_local' : 'distrito_federal';
+  const r = await query(
+    `SELECT ${col} AS numero, COALESCE(SUM(lista_nominal),0)::int AS lista_nominal, COUNT(*)::int AS secciones
+     FROM secciones WHERE estado_id = $1 AND ${col} IS NOT NULL GROUP BY ${col} ORDER BY ${col}`,
+    [estadoId]
+  );
+  res.json({ ok: true, data: r.rows });
+});
+
+/**
+ * Convierte lo que eligió la persona (estado, municipio, distrito) en electores reales de la base.
+ * Si la base no tiene el dato, se usa lo que ella escribió. Nunca se inventan electores.
+ */
+async function resolverTerritorio(b) {
+  const tipo = b.tipo_eleccion;
+  const familia = familiaDePrecio(tipo);
+  const estadoId = enteroEn(b.estado_id, 1, 99);
+  const manual = Math.min(Math.max(parseInt(b.electores_aproximados) || 0, 0), 5000000);
+  const sal = { electores: 0, fuente: 'ninguna', territorio_nombre: null, estado_id: estadoId, estado_nombre: null, municipio_id: null, comparativo: null };
+
+  if (estadoId) {
+    const e = await query('SELECT nombre FROM estados WHERE id=$1', [estadoId]);
+    sal.estado_nombre = e.rows[0]?.nombre || null;
   }
+  if (familia === 'municipal') {
+    const municipioId = enteroEn(b.municipio_id, 1, 99999999);
+    if (municipioId && estadoId) {
+      const r = await query(
+        `SELECT m.nombre, COALESCE(SUM(s.lista_nominal),0)::int AS ln
+         FROM municipios m LEFT JOIN secciones s ON s.municipio_id = m.id
+         WHERE m.id=$1 AND m.estado_id=$2 GROUP BY m.nombre`, [municipioId, estadoId]);
+      if (r.rows[0]) {
+        sal.municipio_id = municipioId;
+        sal.territorio_nombre = `${r.rows[0].nombre}, ${sal.estado_nombre || ''}`.replace(/, $/, '');
+        if (r.rows[0].ln > 0) { sal.electores = r.rows[0].ln; sal.fuente = 'base_de_datos'; return sal; }
+      }
+    }
+    if (manual > 0) { sal.electores = manual; sal.fuente = 'manual'; }
+    sal.territorio_nombre = sal.territorio_nombre || sal.estado_nombre;
+    return sal;
+  }
+  if (familia === 'distrital' && estadoId) {
+    const dn = enteroEn(b.distrito, 1, 99);
+    const local = b.distrito_tipo === 'local' || tipo === 'dip_local';
+    if (dn) {
+      const col = local ? 'distrito_local' : 'distrito_federal';
+      const r = await query(`SELECT COALESCE(SUM(lista_nominal),0)::int AS ln FROM secciones WHERE estado_id=$1 AND ${col}=$2`, [estadoId, dn]);
+      sal.territorio_nombre = `Distrito ${local ? 'local' : 'federal'} ${dn}, ${sal.estado_nombre || ''}`.replace(/, $/, '');
+      if (r.rows[0]?.ln > 0) { sal.electores = r.rows[0].ln; sal.fuente = 'base_de_datos'; }
+    } else sal.territorio_nombre = sal.estado_nombre;
+    return sal;
+  }
+  if (familia === 'estatal' && estadoId) {
+    const r = await query(
+      `SELECT m.nombre, COALESCE(SUM(s.lista_nominal),0)::int AS lista_nominal
+       FROM municipios m LEFT JOIN secciones s ON s.municipio_id = m.id WHERE m.estado_id=$1 GROUP BY m.id, m.nombre`, [estadoId]);
+    const total = r.rows.reduce((a, x) => a + x.lista_nominal, 0);
+    sal.territorio_nombre = sal.estado_nombre;
+    if (total > 0) { sal.electores = total; sal.fuente = 'base_de_datos'; }
+    if (r.rows.length) sal.comparativo = compararEstadoVsMunicipios(r.rows);
+    return sal;
+  }
+  sal.territorio_nombre = sal.estado_nombre;
+  return sal;
+}
 
-  res.json({ ok: true, data: { basico, premium, nota, periodo: 'mensual' } });
+async function cotizarDesde(b) {
+  if (!TIPOS_ELECCION.includes(b.tipo_eleccion)) return { error: 'Elige el cargo de tu campaña.' };
+  const t = await resolverTerritorio(b);
+  const planes = calcularPlanes({ tipo: b.tipo_eleccion, electores: t.electores, cargoJudicial: b.cargo_judicial });
+  return { t, planes };
+}
+
+/** POST /api/publico/cotizar — calcula el estimado (no guarda nada). */
+router.post('/cotizar', limiteCotizarCalculo, async (req, res) => {
+  const r = await cotizarDesde(req.body || {});
+  if (r.error) return res.status(400).json({ ok: false, error: r.error });
+  const { t, planes } = r;
+  res.json({
+    ok: true,
+    data: {
+      basico: planes.basico, premium: planes.premium, nota: planes.nota, periodo: 'mensual',
+      falta_electores: planes.basico == null,
+      electores: t.electores, fuente: t.fuente, territorio: t.territorio_nombre, comparativo: t.comparativo,
+    },
+  });
+});
+
+const urlFrontend = () => (process.env.FRONTEND_URL || 'https://vototech-v2.vercel.app').replace(/\/+$/, '');
+const urlApiPublica = () => (process.env.PUBLIC_API_URL || 'https://vototech-backend.onrender.com').replace(/\/+$/, '');
+
+/** Avisa a la automatización (n8n, Make, Zapier…) si hay una liga configurada. Nunca bloquea ni rompe la cotización. */
+async function avisarAutomatizacion(carga) {
+  const url = process.env.COTIZACION_WEBHOOK_URL;
+  if (!url) return false;
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(carga), signal: AbortSignal.timeout(5000) });
+    return r.ok;
+  } catch { return false; }
+}
+
+/**
+ * POST /api/publico/cotizacion
+ * Genera la cotización, la guarda con una liga propia y un PDF, registra al prospecto
+ * y (si hay correo y Resend) le manda la liga. También avisa a la automatización.
+ */
+router.post('/cotizacion', limiteCotizacionNueva, async (req, res) => {
+  const b = req.body || {};
+  const nombre = String(b.nombre || '').trim();
+  const telefono = telefonoMexicano(b.telefono);
+  const email = String(b.email || '').trim();
+  if (nombre.length < 2 || nombre.length > 120) return res.status(400).json({ ok: false, error: 'Escribe tu nombre.' });
+  if (!telefono) return res.status(400).json({ ok: false, error: 'Escribe tu WhatsApp a 10 dígitos.' });
+  if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return res.status(400).json({ ok: false, error: 'Revisa tu correo.' });
+  const plan = b.plan === 'premium' ? 'premium' : 'basico';
+
+  const r = await cotizarDesde(b);
+  if (r.error) return res.status(400).json({ ok: false, error: r.error });
+  const { t, planes } = r;
+  if (planes.basico == null) return res.status(400).json({ ok: false, error: 'Falta el número de electores de tu municipio.' });
+
+  await asegurarTablaCotizaciones();
+  // Registro como prospecto (mismo lugar donde ya ve los prospectos el administrador).
+  let leadId = null;
+  try {
+    const lead = await query(
+      `INSERT INTO leads_comerciales (nombre, telefono, email, tipo_eleccion, estado_id, poblacion_aproximada, cargo_judicial, precio_min, precio_max)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [nombre, telefono, email || null, b.tipo_eleccion, t.estado_id, t.electores || null, b.cargo_judicial || null, planes.basico, planes.premium]
+    );
+    leadId = lead.rows[0]?.id ?? null;
+  } catch { /* la cotización no se detiene si falla el registro del prospecto */ }
+
+  const token = crypto.randomBytes(24).toString('hex');
+  const ins = await query(
+    `INSERT INTO cotizaciones_publicas
+       (token, lead_id, nombre, telefono, email, tipo_eleccion, estado_id, estado_nombre, municipio_id, territorio_nombre,
+        electores, fuente, cargo_judicial, plan, basico, premium, comparativo)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+    [token, leadId, nombre, telefono, email || null, b.tipo_eleccion, t.estado_id, t.estado_nombre, t.municipio_id, t.territorio_nombre,
+     t.electores || null, t.fuente, b.cargo_judicial || null, plan, planes.basico, planes.premium, t.comparativo ? JSON.stringify(t.comparativo) : null]
+  );
+
+  const urlPagina = `${urlFrontend()}/cotizacion/${token}`;
+  const urlPdf = `${urlApiPublica()}/api/publico/cotizacion/${token}/pdf`;
+
+  let correo = { enviado: false };
+  if (email) {
+    correo = await enviarCorreoCotizacion({ para: email, nombre, urlPagina, urlPdf, basico: planes.basico, premium: planes.premium, territorio: t.territorio_nombre || 'tu territorio' });
+    if (correo.enviado) await query('UPDATE cotizaciones_publicas SET correo_enviado=true WHERE id=$1', [ins.rows[0].id]);
+  }
+  const automatizacion = await avisarAutomatizacion({
+    evento: 'cotizacion_generada', id: ins.rows[0].id, token, url_pagina: urlPagina, url_pdf: urlPdf,
+    nombre, telefono, email: email || null, tipo_eleccion: b.tipo_eleccion, territorio: t.territorio_nombre,
+    electores: t.electores || null, plan, basico: planes.basico, premium: planes.premium,
+  });
+
+  const mensaje = `Hola, soy ${nombre}. Esta es mi cotización de VotoTech: ${urlPagina}`;
+  res.status(201).json({
+    ok: true,
+    data: {
+      token, url_pagina: urlPagina, url_pdf: urlPdf,
+      correo_enviado: correo.enviado, automatizacion_avisada: automatizacion,
+      whatsapp_url: `https://wa.me/?text=${encodeURIComponent(mensaje)}`,
+    },
+  });
+});
+
+const TOKEN_COTIZACION = /^[0-9a-f]{48}$/;
+
+/** GET /api/publico/cotizacion/:token — datos de la cotización (sin teléfono ni correo). */
+router.get('/cotizacion/:token', limiteCotizacionLeer, async (req, res) => {
+  if (!TOKEN_COTIZACION.test(req.params.token)) return res.status(404).json({ ok: false, error: 'No encontramos esta cotización.' });
+  await asegurarTablaCotizaciones();
+  const r = await query('SELECT * FROM cotizaciones_publicas WHERE token=$1', [req.params.token]);
+  const c = r.rows[0];
+  if (!c) return res.status(404).json({ ok: false, error: 'No encontramos esta cotización.' });
+  await query('UPDATE cotizaciones_publicas SET vista_en = COALESCE(vista_en, now()) WHERE id=$1', [c.id]);
+  res.json({
+    ok: true,
+    data: {
+      id: c.id, nombre: c.nombre, tipo_eleccion: c.tipo_eleccion, tipo_nombre: NOMBRE_TIPO[c.tipo_eleccion] || c.tipo_eleccion,
+      territorio: c.territorio_nombre, electores: c.electores, fuente: c.fuente, plan: c.plan,
+      basico: c.basico, premium: c.premium, comparativo: c.comparativo,
+      creado_en: c.creado_en, vence_en: fechaVigencia(c.creado_en), vigente: cotizacionVigente(c.creado_en), vigencia_dias: VIGENCIA_DIAS,
+      caracteristicas: CARACTERISTICAS, url_pdf: `${urlApiPublica()}/api/publico/cotizacion/${c.token}/pdf`,
+    },
+  });
+});
+
+/** GET /api/publico/cotizacion/:token/pdf — el PDF listo para descargar. */
+router.get('/cotizacion/:token/pdf', limiteCotizacionLeer, async (req, res) => {
+  if (!TOKEN_COTIZACION.test(req.params.token)) return res.status(404).json({ ok: false, error: 'No encontramos esta cotización.' });
+  await asegurarTablaCotizaciones();
+  const r = await query('SELECT * FROM cotizaciones_publicas WHERE token=$1', [req.params.token]);
+  const c = r.rows[0];
+  if (!c) return res.status(404).json({ ok: false, error: 'No encontramos esta cotización.' });
+  await query('UPDATE cotizaciones_publicas SET descargas_pdf = descargas_pdf + 1 WHERE id=$1', [c.id]);
+  const pdf = await generarPdfCotizacion(
+    { ...c, url_pagina: `${urlFrontend()}/cotizacion/${c.token}` },
+    { whatsapp: process.env.COTIZACION_WHATSAPP || '+52 246 121 7072', web: 'vototech.com.mx' }
+  );
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="cotizacion-vototech-${String(c.id).padStart(5, '0')}.pdf"`);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  res.send(pdf);
 });
 
 /**
