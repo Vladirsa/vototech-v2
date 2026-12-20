@@ -234,6 +234,21 @@ function PerfilDemografico({ d }) {
   );
 }
 
+// 🆕 Manzanas del INEGI: tono por AGEB y texto con población y viviendas.
+const COLORES_AGEB = ['#a78bfa', '#38bdf8', '#34d399', '#fbbf24', '#f472b6', '#fb923c'];
+function colorDeAgeb(ageb) {
+  if (!ageb) return COLORES_AGEB[0];
+  const n = parseInt(String(ageb).replace(/[^0-9a-z]/gi, ''), 36) || 0;
+  return COLORES_AGEB[n % COLORES_AGEB.length];
+}
+function textoManzana(p) {
+  const partes = [`Manzana ${p.manzana}`];
+  if (p.poblacion != null) partes.push(`${Number(p.poblacion).toLocaleString('es-MX')} habitantes`);
+  if (p.viviendas != null) partes.push(`${Number(p.viviendas).toLocaleString('es-MX')} viviendas`);
+  if (p.ageb) partes.push(`AGEB ${p.ageb}`);
+  return `${partes.join(' · ')} — toca para ver casas`;
+}
+
 export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo, territorioId, tipoEleccion = 'ayuntamiento', fechaEleccion }) {
   const anioCampana = fechaEleccion ? new Date(fechaEleccion).getFullYear() : null;
   const capasDisponibles = capasDeTerritorioDisponibles(territorioTipo);
@@ -372,18 +387,46 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
   const [manzanaActiva, setManzanaActiva] = useState(null);
   const [casas, setCasas] = useState([]);
   const [cargandoManzanas, setCargandoManzanas] = useState(false);
+  // 🆕 Estado de la descarga de manzanas del INEGI (solo fuera de Tlaxcala):
+  // { carga: 'cargando' | 'en_cola' | 'listo' | 'error', mensaje }
+  const [cargaManzanas, setCargaManzanas] = useState(null);
   useEffect(() => {
     setManzanas(null);
     setManzanaActiva(null);
     setCasas([]);
+    setCargaManzanas(null);
     if (!seccionActiva) return;
+    let cancelado = false;
+    let temporizador = null;
+    let intentos = 0;
+    // Se manda el estado: Tlaxcala usa su archivo propio y el resto del país
+    // las manzanas del INEGI. La primera vez que se abre un municipio el
+    // servidor las descarga (1–2 min) y esta pantalla vuelve a preguntar sola.
+    const pedir = () => {
+      api.get(`/geo/manzanas/${seccionActiva}`, { params: { estado: estadoId } })
+        .then(r => {
+          if (cancelado) return;
+          const carga = r.data.carga || 'listo';
+          setCargaManzanas({ carga, mensaje: r.data.mensaje || null });
+          if (carga === 'cargando' || carga === 'en_cola') {
+            intentos += 1;
+            if (intentos < 60) temporizador = setTimeout(pedir, 6000);
+            else setCargaManzanas({ carga: 'error', mensaje: 'Tardó demasiado. Vuelve a intentar en unos minutos.' });
+          } else {
+            setManzanas(r.data.data);
+            setCargandoManzanas(false);
+          }
+        })
+        .catch(() => {
+          if (cancelado) return;
+          setManzanas(null);
+          setCargaManzanas({ carga: 'error', mensaje: 'No se pudo conectar con el servidor.' });
+          setCargandoManzanas(false);
+        });
+    };
     setCargandoManzanas(true);
-    // 🔧 Se manda el estado: las manzanas solo existen para Tlaxcala y,
-    // sin esto, otro estado recibía las de Tlaxcala con el mismo número de sección.
-    api.get(`/geo/manzanas/${seccionActiva}`, { params: { estado: estadoId } })
-      .then(r => setManzanas(r.data.data))
-      .catch(() => setManzanas(null))
-      .finally(() => setCargandoManzanas(false));
+    pedir();
+    return () => { cancelado = true; clearTimeout(temporizador); };
   }, [seccionActiva, estadoId]);
   useEffect(() => {
     if (!seccionActiva || !manzanaActiva) { setCasas([]); return; }
@@ -1247,14 +1290,18 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
           <GeoJSON
             key={`manzanas-${seccionActiva}`}
             data={manzanas}
-            style={(feat) => ({
-              color: feat.properties.manzana === manzanaActiva ? '#fbbf24' : '#a78bfa',
-              weight: feat.properties.manzana === manzanaActiva ? 2.5 : 1,
-              fillColor: '#a78bfa', fillOpacity: feat.properties.manzana === manzanaActiva ? 0.03 : 0.1,
-            })}
+            style={(feat) => {
+              // Cada AGEB (zona de varias manzanas) lleva un tono distinto.
+              const color = colorDeAgeb(feat.properties.ageb);
+              return {
+                color: feat.properties.manzana === manzanaActiva ? '#fbbf24' : color,
+                weight: feat.properties.manzana === manzanaActiva ? 2.5 : 1,
+                fillColor: color, fillOpacity: feat.properties.manzana === manzanaActiva ? 0.03 : 0.12,
+              };
+            }}
             onEachFeature={(feat, capa) => {
               capa.on({ click: () => setManzanaActiva(feat.properties.manzana) });
-              capa.bindTooltip(escaparHTML(`Manzana ${feat.properties.manzana} — toca para ver casas`), { direction: 'center' });
+              capa.bindTooltip(escaparHTML(textoManzana(feat.properties)), { direction: 'center' });
             }}
           />
         )}
@@ -1852,11 +1899,6 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
           </div>
         </div>
       )}
-      {seccionActiva && cargandoManzanas && (
-        <div className="absolute top-4 right-4 z-[1000] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-300">
-          ⏳ Cargando manzanas de la sección...
-        </div>
-      )}
       {manzanaActiva && (
         <div className="absolute top-4 right-4 z-[1000] bg-slate-900/95 backdrop-blur border border-slate-700 rounded-xl p-3 text-xs">
           <div className="flex items-center justify-between mb-2">
@@ -1878,6 +1920,15 @@ export default function MapaElectoral({ campanaId, estadoId = 29, territorioTipo
             <span className="font-black text-white text-sm">📋 Sección {String(seccionActiva).padStart(3, '0')}</span>
             <button onClick={() => setSeccionActiva(null)} className="text-slate-500 hover:text-white text-sm">✕</button>
           </div>
+          {!manzanaActiva && (cargandoManzanas || cargaManzanas?.carga === 'cargando' || cargaManzanas?.carga === 'en_cola' || cargaManzanas?.carga === 'error' || (cargaManzanas?.carga === 'listo' && cargaManzanas.mensaje)) && (
+            <div className="mb-2 bg-slate-800/80 border border-slate-700 rounded-lg px-3 py-2 text-[11px] text-slate-300">
+              {cargaManzanas?.carga === 'cargando' && '⏳ Descargando las manzanas de este municipio desde el INEGI. Es solo la primera vez y tarda de 1 a 2 minutos; se dibujan solas.'}
+              {cargaManzanas?.carga === 'en_cola' && '⏳ Hay otra descarga de manzanas en curso. Esta empieza al terminar, sola.'}
+              {cargaManzanas?.carga === 'error' && `⚠️ No se pudieron cargar las manzanas. ${cargaManzanas.mensaje || ''}`}
+              {cargaManzanas?.carga === 'listo' && cargaManzanas.mensaje}
+              {!cargaManzanas && '⏳ Cargando manzanas de la sección...'}
+            </div>
+          )}
           {cargandoFicha && <div className="text-xs text-slate-500 py-4 text-center">⏳ Cargando datos reales...</div>}
           {!cargandoFicha && fichaTecnica && (
             <div className="space-y-3 text-xs">
