@@ -50,6 +50,7 @@ const AdminPlataforma = lazy(() => import('./pages/AdminPlataforma'));
 const MapaConCampana = lazy(() => import('./components/MapaConCampana'));
 const ConfirmarVoto = lazy(() => import('./pages/ConfirmarVoto'));
 const ConfirmarEvento = lazy(() => import('./pages/ConfirmarEvento'));
+const ConfirmarRegistro = lazy(() => import('./pages/ConfirmarRegistro'));
 
 /** Se ve un instante mientras baja el módulo — mismo estilo que el
  * resto de la app, para que no se sienta como un salto raro. */
@@ -91,6 +92,7 @@ export default function App() {
           <Routes>
             <Route path="/votar/:id" element={<ConfirmarVoto />} />
             <Route path="/evento/:agendaId/:promovidoId" element={<ConfirmarEvento />} />
+            <Route path="/confirmar-registro/:token" element={<ConfirmarRegistro />} />
             <Route path="/encuesta/:id" element={<EncuestaPublica />} />
             <Route path="/afiliate/:subdominio" element={<AfiliacionPublica />} />
             <Route path="/cotizar" element={<Cotizador />} />
