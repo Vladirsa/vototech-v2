@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../lib/api';
+import UbicacionCasillasIne from '../components/UbicacionCasillasIne';
 import { useAuth } from '../lib/authStore';
 // html2canvas se importa DINÁMICAMENTE dentro de exportarImagen() —
 // es una librería pesada que solo hace falta si alguien de verdad
@@ -1061,6 +1062,7 @@ function PanelCasillas() {
 
   return (
     <div className="space-y-3">
+      <UbicacionCasillasIne onAplicado={cargar} />
       <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 space-y-3">
         <div>
           <h2 className="text-sm font-bold text-white">🗳️ Representante de Casilla</h2>

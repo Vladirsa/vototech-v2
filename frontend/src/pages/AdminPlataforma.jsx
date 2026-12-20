@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { useAuth } from '../lib/authStore';
 import { useNavigate } from 'react-router-dom';
+import CasillasIneAdmin from '../components/CasillasIneAdmin';
 
 const API_URL = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 
@@ -591,6 +592,8 @@ export default function AdminPlataforma() {
           </button>
         </div>
         {mensajeCalles && <div className="text-xs text-slate-300 bg-slate-900/50 rounded-lg p-2 whitespace-pre-wrap">{mensajeCalles}</div>}
+
+        <CasillasIneAdmin estadoId={estadoParaCartografia || 29} apiUrl={API_URL} headers={headers} />
 
         <div className="bg-indigo-500/10 border border-indigo-500/30 rounded-xl p-3 flex items-center justify-between">
           <div>
