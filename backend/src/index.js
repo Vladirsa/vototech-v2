@@ -23,6 +23,7 @@ import authRoutes from './routes/auth.js';
 import geoRoutes from './routes/geo.js';
 import resultadosRoutes from './routes/resultados.js';
 import promovidosRoutes from './routes/promovidos.js';
+import controlPromovidosRoutes from './routes/control-promovidos.js';
 import respaldosRoutes from './routes/respaldos.js';
 import priorizacionRoutes from './routes/priorizacion.js';
 import estructuraRoutes from './routes/estructura.js';
@@ -208,6 +209,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/geo', geoRoutes);
 app.use('/api/resultados', resultadosRoutes);
 app.use('/api/promovidos', requiereAuth, requiereModulo('promovidos'), promovidosRoutes);
+app.use('/api/control-promovidos', requiereAuth, requiereModulo('promovidos'), controlPromovidosRoutes);
 app.use('/api/respaldos', respaldosRoutes);
 app.use('/api/priorizacion', requiereAuth, requiereModulo('priorizacion'), priorizacionRoutes);
 // Cuando cambia el organigrama, territorios o regiones, se recalcula
