@@ -8,6 +8,7 @@ import { getIo } from '../io.js';
 import { subirPrivado } from '../lib/almacenamientoPrivado.js';
 import { leerPrivacidadCredencial } from '../lib/privacidadCredencial.js';
 import { quitarDeListaNoRegistrar } from '../lib/bajaDatos.js';
+import { asegurarColumnasControl, enlaceVigente, primerNombre } from '../lib/confiabilidadPromotores.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -61,6 +62,53 @@ router.post('/confirmar-voto/:id', limiteRespuestasPublicas, async (req, res) =>
 
   getIo().to(`campana:${resultado.rows[0].campana_id}`).emit('voto_confirmado', { id: resultado.rows[0].id });
   res.json({ ok: true, mensaje: `¡Gracias ${resultado.rows[0].nombre}! Quedó registrado.` });
+});
+
+/**
+ * 🛡️ GET/POST /api/publico/confirmar-registro/:token
+ * Público, sin cuenta. La persona que fue registrada como promovido
+ * confirma desde su WhatsApp que SÍ la registraron (o que NO). Es el
+ * candado más fuerte contra registros inventados. Solo se muestra su
+ * primer nombre y el del promotor; nunca se pregunta por quién votará.
+ */
+const TOKEN_REGISTRO = /^[0-9a-f]{48}$/;
+
+router.get('/confirmar-registro/:token', limiteRespuestasPublicas, async (req, res) => {
+  if (!TOKEN_REGISTRO.test(req.params.token)) return res.status(404).json({ ok: false, error: 'Enlace inválido' });
+  await asegurarColumnasControl();
+  const r = await query(
+    `SELECT p.nombre, p.verificacion_estado, p.verificacion_enviada_en, u.nombre AS promotor, c.nombre_candidato
+     FROM promovidos p JOIN usuarios u ON u.id = p.registrado_por JOIN campanas c ON c.id = p.campana_id
+     WHERE p.verificacion_token = $1`,
+    [req.params.token]
+  );
+  const f = r.rows[0];
+  if (!f) return res.status(404).json({ ok: false, error: 'Enlace inválido' });
+  if (!enlaceVigente(f.verificacion_enviada_en)) return res.status(410).json({ ok: false, error: 'Este enlace ya venció' });
+  res.json({ ok: true, data: {
+    nombre: primerNombre(f.nombre), promotor: primerNombre(f.promotor), candidato: f.nombre_candidato,
+    respuesta: ['confirmado', 'negado'].includes(f.verificacion_estado) ? f.verificacion_estado : null,
+  } });
+});
+
+router.post('/confirmar-registro/:token', limiteRespuestasPublicas, async (req, res) => {
+  if (!TOKEN_REGISTRO.test(req.params.token)) return res.status(404).json({ ok: false, error: 'Enlace inválido' });
+  const respuesta = req.body?.respuesta;
+  if (!['si', 'no'].includes(respuesta)) return res.status(400).json({ ok: false, error: 'Falta tu respuesta' });
+  await asegurarColumnasControl();
+  const r = await query(
+    'SELECT id, campana_id, verificacion_enviada_en FROM promovidos WHERE verificacion_token = $1',
+    [req.params.token]
+  );
+  const f = r.rows[0];
+  if (!f) return res.status(404).json({ ok: false, error: 'Enlace inválido' });
+  if (!enlaceVigente(f.verificacion_enviada_en)) return res.status(410).json({ ok: false, error: 'Este enlace ya venció' });
+  await query(
+    `UPDATE promovidos SET verificacion_estado=$1, verificacion_resuelta_en=now(), verificacion_canal='enlace' WHERE id=$2`,
+    [respuesta === 'si' ? 'confirmado' : 'negado', f.id]
+  );
+  getIo().to(`campana:${f.campana_id}`).emit('verificacion_registro', { id: f.id, respuesta });
+  res.json({ ok: true, respuesta });
 });
 
 /**

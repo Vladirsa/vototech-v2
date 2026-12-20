@@ -8,6 +8,7 @@ import { alcanceDe, dentroDeAlcance, filtroAlcance } from '../lib/alcance.js';
 import { soloVeLoPropio, ROLES_COORDINACION, ROLES_MANDO, usuarioEsDeMiCampana } from '../lib/pertenencia.js';
 import { requiereRol } from '../middleware/auth.js';
 import { darDeBajaPromovido, estaEnListaNoRegistrar, huellaTelefono, huellasNoRegistrar, MOTIVOS_BAJA } from '../lib/bajaDatos.js';
+import { asegurarColumnasControl, topeDeSeccion, mensajeTope } from '../lib/confiabilidadPromotores.js';
 
 /**
  * 🔒 ¿Puede este usuario tocar a ESTE promovido? Coordinadores y
@@ -250,6 +251,8 @@ const esquemaPromovido = z.object({
   // está haciendo el toque de puertas de verdad.
   promotor_lat: z.number().optional(),
   promotor_lng: z.number().optional(),
+  // 🛡️ Solo un mando puede saltarse el tope de una sección (queda auditado).
+  forzar_tope: z.boolean().optional(),
   encuesta: z.record(z.any()).optional(),
   situacion_grave: z.string().max(500).optional(),
   consentimiento: z.boolean(),
@@ -462,6 +465,32 @@ router.post('/', async (req, res) => {
       seccionId = s.rows[0]?.id || null;
     }
 
+    // 🛡️ CANDADO 1 — TOPE POR SECCIÓN. No puede haber más promovidos
+    // que electores en una sección (lista nominal). Si ya se llenó, no
+    // se guarda y se avisa; si va por encima del 60 %, se guarda con aviso.
+    // Si la sección no tiene lista nominal cargada, nunca se bloquea.
+    await asegurarColumnasControl();
+    let avisoTopeSeccion = null;
+    if (seccionId) {
+      const tope = await topeDeSeccion(req.usuario.campana_id, seccionId);
+      if (tope?.nivel === 'tope') {
+        const esMando = ROLES_MANDO.includes(req.usuario.rol);
+        if (!(esMando && d.forzar_tope)) {
+          return res.status(409).json({
+            ok: false, tope_seccion: true, puede_forzar: esMando,
+            error: mensajeTope(tope, tope.numero),
+          });
+        }
+        await registrarAuditoria({
+          campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,
+          accion: 'forzar_tope_seccion', tabla: 'promovidos', registroId: null,
+          detalle: { seccion: tope.numero, promovidos: tope.promovidos, lista_nominal: tope.listaNominal }, ip: req.ip,
+        });
+      } else if (tope?.nivel === 'aviso') {
+        avisoTopeSeccion = mensajeTope(tope, tope.numero);
+      }
+    }
+
     // 🆕 VERIFICACIÓN DE CAMPO — distancia real entre dónde estaba el
     // celular del promotor al guardar, y la dirección que capturó.
     // Fórmula de Haversine (distancia entre 2 puntos GPS en metros).
@@ -504,7 +533,7 @@ router.post('/', async (req, res) => {
       }
     }
 
-    res.status(201).json({ ok: true, data: resultado.rows[0], alerta_seccion_no_coincide: alertaSeccionNoCoincide });
+    res.status(201).json({ ok: true, data: resultado.rows[0], alerta_seccion_no_coincide: alertaSeccionNoCoincide, aviso_tope_seccion: avisoTopeSeccion });
   } catch (e) {
     console.error('Error creando promovido:', e);
     res.status(500).json({ ok: false, error: 'Error al guardar' });
@@ -753,7 +782,9 @@ router.post('/importar', requiereRol(...ROLES_MANDO), async (req, res) => {
     return res.status(400).json({ ok: false, error: 'Se requiere una lista de 1 a 5000 registros' });
   }
 
-  let importados = 0, duplicados = 0, errores = 0, bloqueados = 0;
+  let importados = 0, duplicados = 0, errores = 0, bloqueados = 0, bloqueadosTope = 0;
+  await asegurarColumnasControl();
+  const cupoPorSeccion = new Map(); // seccion_id → registros que aún caben
   // 🆕 Personas que pidieron que se borraran sus datos: no se vuelven a subir.
   const noRegistrar = await huellasNoRegistrar(req.usuario.campana_id);
   for (const fila of filas) {
@@ -781,6 +812,16 @@ router.post('/importar', requiereRol(...ROLES_MANDO), async (req, res) => {
         seccionId = s.rows[0]?.id || null;
       }
 
+      // 🛡️ Tope por sección también en la importación: lo que no cabe no se sube.
+      if (seccionId) {
+        if (!cupoPorSeccion.has(seccionId)) {
+          const t = await topeDeSeccion(req.usuario.campana_id, seccionId);
+          cupoPorSeccion.set(seccionId, !t || t.nivel === 'sin_dato' ? Infinity : Math.max(0, t.listaNominal - t.promovidos));
+        }
+        if (cupoPorSeccion.get(seccionId) <= 0) { bloqueadosTope++; continue; }
+        cupoPorSeccion.set(seccionId, cupoPorSeccion.get(seccionId) - 1);
+      }
+
       await query(
         `INSERT INTO promovidos (campana_id, nombre, telefono, seccion_id, partido, comprometido, registrado_por, consentimiento)
          VALUES ($1,$2,$3,$4,$5,$6,$7,true)`,
@@ -798,11 +839,11 @@ router.post('/importar', requiereRol(...ROLES_MANDO), async (req, res) => {
   await registrarAuditoria({
     campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,
     accion: 'crear', tabla: 'promovidos_importacion', registroId: null,
-    detalle: { total_filas: filas.length, importados, duplicados, errores, bloqueados },
+    detalle: { total_filas: filas.length, importados, duplicados, errores, bloqueados, bloqueados_tope: bloqueadosTope },
     ip: req.ip,
   });
 
-  res.json({ ok: true, importados, duplicados, errores, bloqueados, total: filas.length });
+  res.json({ ok: true, importados, duplicados, errores, bloqueados, bloqueados_tope: bloqueadosTope, total: filas.length });
 });
 
 /**
