@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { condicionAlcance, dentroDeAlcance } from '../lib/alcance.js';
+import { manzanaPorNumero } from '../lib/manzanasInegi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const router = Router();
@@ -30,17 +31,21 @@ function cargarManzanas() {
  * (simulando casas viendo hacia la calle), cada ~18 metros aprox
  * (equivalente a un frente de terreno típico urbano en México).
  */
-function generarPuntosPerimetro(coordenadas, distanciaMetros = 0.00016) {
-  const anillo = coordenadas[0]; // primer anillo del polígono
+function generarPuntosPerimetro(coordenadas, distanciaMetros = 0.00016, esMulti = false) {
+  // Polygon: coordenadas[0] es el contorno. MultiPolygon: cada pieza trae el suyo.
+  const contornos = esMulti ? coordenadas.map((pieza) => pieza[0]) : [coordenadas[0]];
   const puntos = [];
-  for (let i = 0; i < anillo.length - 1; i++) {
-    const [lng1, lat1] = anillo[i];
-    const [lng2, lat2] = anillo[i + 1];
-    const dist = Math.sqrt((lng2 - lng1) ** 2 + (lat2 - lat1) ** 2);
-    const pasos = Math.max(1, Math.floor(dist / distanciaMetros));
-    for (let p = 0; p < pasos; p++) {
-      const t = p / pasos;
-      puntos.push([lng1 + (lng2 - lng1) * t, lat1 + (lat2 - lat1) * t]);
+  for (const anillo of contornos) {
+    if (!Array.isArray(anillo)) continue;
+    for (let i = 0; i < anillo.length - 1; i++) {
+      const [lng1, lat1] = anillo[i];
+      const [lng2, lat2] = anillo[i + 1];
+      const dist = Math.sqrt((lng2 - lng1) ** 2 + (lat2 - lat1) ** 2);
+      const pasos = Math.max(1, Math.floor(dist / distanciaMetros));
+      for (let p = 0; p < pasos; p++) {
+        const t = p / pasos;
+        puntos.push([lng1 + (lng2 - lng1) * t, lat1 + (lat2 - lat1) * t]);
+      }
     }
   }
   return puntos;
@@ -104,16 +109,20 @@ router.get('/:seccion/:manzana', async (req, res) => {
 
     // Si no existen todavía para esta campaña, generarlas del polígono real
     if (casas.rows.length === 0) {
-      // 🔧 Las manzanas solo existen para Tlaxcala (estado 29). En otro
-      // estado no se generan casas: antes se usaban, por error, las
-      // manzanas de la sección de Tlaxcala con el mismo número.
-      if (parseInt(req.usuario.estado_id, 10) !== 29) return res.json({ ok: true, data: [], sin_manzanas: true });
-      const manzanasData = cargarManzanas();
-      const featuresSeccion = manzanasData[seccion] || [];
-      const mz = featuresSeccion.find((f) => f.properties.manzana === parseInt(manzana));
-      if (!mz) return res.json({ ok: true, data: [] });
-
-      const puntos = generarPuntosPerimetro(mz.geometry.coordinates);
+      // Tlaxcala usa su archivo propio; el resto del país, las manzanas del INEGI
+      // que ya se guardaron en la base al abrir la sección en el mapa.
+      let puntos;
+      if (parseInt(req.usuario.estado_id, 10) === 29) {
+        const manzanasData = cargarManzanas();
+        const featuresSeccion = manzanasData[seccion] || [];
+        const mz = featuresSeccion.find((f) => f.properties.manzana === parseInt(manzana));
+        if (!mz) return res.json({ ok: true, data: [] });
+        puntos = generarPuntosPerimetro(mz.geometry.coordinates);
+      } else {
+        const mz = await manzanaPorNumero(req.usuario.estado_id, parseInt(seccion, 10), parseInt(manzana, 10));
+        if (!mz) return res.json({ ok: true, data: [], sin_manzanas: true });
+        puntos = generarPuntosPerimetro(mz.geometria.coordinates, 0.00016, mz.geometria.type === 'MultiPolygon');
+      }
       for (const [lng, lat] of puntos) {
         await query(
           `INSERT INTO casas_simuladas (campana_id, seccion_id, manzana_num, lat, lng)

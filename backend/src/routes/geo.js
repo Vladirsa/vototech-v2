@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { query } from '../db/pool.js';
+import { manzanasDeSeccion } from '../lib/manzanasInegi.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const router = Router();
@@ -18,16 +19,24 @@ const router = Router();
 let cacheLocalidades = null;
 let cacheManzanas = null;
 
-router.get('/manzanas/:seccion', (req, res) => {
+router.get('/manzanas/:seccion', async (req, res) => {
   try {
-    // 🔧 Las manzanas solo existen para Tlaxcala (estado 29) y se buscan
-    // por número de sección. Sin este candado, la sección 155 de otro
-    // estado recibía las manzanas de la sección 155 de Tlaxcala.
-    // La app manda ?estado=; las versiones viejas que no lo mandan
-    // siguen como antes.
+    // 🆕 Manzanas de TODO México. Tlaxcala (estado 29) sigue saliendo de su
+    // archivo propio, que ya trae el número de manzana que usan las casas.
+    // Cualquier otro estado sale de la base de datos, y si el municipio aún
+    // no se ha bajado del INEGI, se arranca la descarga y se avisa "cargando"
+    // (la pantalla vuelve a preguntar cada pocos segundos).
+    // Las versiones viejas de la app no mandan ?estado=; siguen como antes.
     if (req.query.estado !== undefined && parseInt(req.query.estado, 10) !== 29) {
-      res.set('Cache-Control', 'public, max-age=3600');
-      return res.json({ ok: true, data: { type: 'FeatureCollection', features: [] }, sin_manzanas: true });
+      const estadoId = parseInt(req.query.estado, 10);
+      const numero = parseInt(req.params.seccion, 10);
+      if (!Number.isInteger(estadoId) || estadoId < 1 || estadoId > 32 || !Number.isInteger(numero)) {
+        return res.json({ ok: true, data: { type: 'FeatureCollection', features: [] }, carga: 'sin_seccion' });
+      }
+      const r = await manzanasDeSeccion(estadoId, numero);
+      // Mientras se descarga no se guarda en memoria del navegador; ya lista, 1 hora.
+      res.set('Cache-Control', r.carga === 'listo' ? 'public, max-age=3600' : 'no-store');
+      return res.json({ ok: true, data: { type: 'FeatureCollection', features: r.features }, carga: r.carga, mensaje: r.mensaje || null });
     }
     if (!cacheManzanas) {
       const rutaArchivo = path.join(__dirname, '../db/manzanas_tlaxcala.json');
@@ -36,7 +45,7 @@ router.get('/manzanas/:seccion', (req, res) => {
     }
     const manzanas = cacheManzanas[req.params.seccion] || [];
     res.set('Cache-Control', 'public, max-age=3600');
-    res.json({ ok: true, data: { type: 'FeatureCollection', features: manzanas } });
+    res.json({ ok: true, data: { type: 'FeatureCollection', features: manzanas }, carga: 'listo' });
   } catch (e) {
     console.error('Error sirviendo manzanas:', e);
     res.status(500).json({ ok: false, error: 'No se pudieron cargar las manzanas' });
