@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
+import ExcelJS from 'exceljs';
+import { Readable } from 'stream';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
 import { query } from '../db/pool.js';
@@ -8,6 +10,7 @@ import { generarToken } from '../middleware/auth.js';
 import { crearDemo } from '../../seed-demo.js';
 import { repararListaNominal, cargarResultadosHistoricosGenerico } from '../../seed.js';
 import { importarCallesInegi } from '../../import-calles-inegi.js';
+import { asegurarTablaCasillasIne, filasDeTabla, validarContraEstado, guardarListado, resumenListado, iniciarGeocodificacion, estadoDelProceso } from '../lib/casillasIne.js';
 import { listarRespaldos, generarLinkDescarga, ejecutarRestauracion } from '../lib/respaldoAutomatico.js';
 
 // 40 MB: alcanza para archivos NACIONALES (las 32 entidades en un solo CSV).
@@ -927,6 +930,105 @@ router.get('/leads-comerciales', async (req, res) => {
 router.patch('/leads-comerciales/:id/contactado', async (req, res) => {
   await query('UPDATE leads_comerciales SET contactado=true WHERE id=$1', [req.params.id]);
   res.json({ ok: true });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// 🆕 UBICACIÓN DE CASILLAS — listado oficial del INE (Excel o CSV)
+// ═══════════════════════════════════════════════════════════════
+
+/** Lee un Excel/CSV y regresa los registros útiles de todas sus hojas. Los nombres de personas se descartan. */
+async function leerListadoCasillas(file) {
+  const libro = new ExcelJS.Workbook();
+  const nombre = String(file.originalname || '').toLowerCase();
+  if (nombre.endsWith('.csv')) await libro.csv.read(Readable.from(file.buffer));
+  else await libro.xlsx.load(file.buffer);
+  const todos = { registros: [], rechazadas: [], duplicadas: 0, entidades: new Set(), hojasLeidas: 0, error: null };
+  const vistos = new Set();
+  libro.eachSheet((hoja) => {
+    const filas = [];
+    hoja.eachRow({ includeEmpty: false }, (fila) => {
+      const celdas = [];
+      fila.eachCell({ includeEmpty: true }, (celda, n) => { celdas[n - 1] = celda.text; });
+      filas.push(celdas);
+    });
+    const r = filasDeTabla(filas);
+    if (r.error) { todos.error = todos.error || r.error; return; }
+    todos.hojasLeidas++;
+    for (const reg of r.registros) {
+      const clave = `${reg.seccion}|${reg.numero}`;
+      if (vistos.has(clave)) { todos.duplicadas++; continue; }
+      vistos.add(clave);
+      todos.registros.push(reg);
+    }
+    todos.rechazadas.push(...r.rechazadas);
+    todos.duplicadas += r.duplicadas || 0;
+    (r.entidades || []).forEach((e) => todos.entidades.add(e));
+  });
+  if (todos.hojasLeidas > 0) todos.error = null;
+  todos.entidades = [...todos.entidades];
+  return todos;
+}
+
+async function prepararImportacionCasillas(req) {
+  const estadoId = parseInt(req.body.estado_id, 10);
+  if (!Number.isInteger(estadoId)) return { status: 400, error: 'Falta elegir el estado.' };
+  if (!req.file) return { status: 400, error: 'No se recibió el archivo.' };
+  const est = await query('SELECT nombre FROM estados WHERE id=$1', [estadoId]);
+  if (!est.rows[0]) return { status: 404, error: 'Estado no encontrado.' };
+  let lectura;
+  try { lectura = await leerListadoCasillas(req.file); } catch (e) {
+    return { status: 400, error: 'No pude abrir el archivo. Debe ser Excel (.xlsx) o CSV. Si es un PDF, conviértelo primero a Excel.' };
+  }
+  if (lectura.error) return { status: 422, error: lectura.error };
+  if (lectura.registros.length === 0) return { status: 422, error: 'El archivo no trae casillas reconocibles.' };
+  const secs = await query('SELECT numero FROM secciones WHERE estado_id=$1', [estadoId]);
+  const validacion = validarContraEstado({ registros: lectura.registros, entidades: lectura.entidades, seccionesDelEstado: new Set(secs.rows.map((r) => r.numero)), nombreEstado: est.rows[0].nombre });
+  if (!validacion.ok) return { status: 422, error: validacion.error };
+  return { estadoId, nombreEstado: est.rows[0].nombre, lectura, validacion };
+}
+
+router.post('/casillas-ine/vista-previa', upload.single('archivo'), async (req, res) => {
+  const p = await prepararImportacionCasillas(req);
+  if (p.error) return res.status(p.status).json({ ok: false, error: p.error });
+  const { lectura, validacion } = p;
+  res.json({
+    ok: true,
+    data: {
+      estado: p.nombreEstado,
+      casillas: lectura.registros.length,
+      secciones: new Set(lectura.registros.map((r) => r.seccion)).size,
+      hojas: lectura.hojasLeidas,
+      rechazadas: lectura.rechazadas.length,
+      duplicadas: lectura.duplicadas,
+      secciones_que_existen: validacion.existentes,
+      muestra: lectura.registros.slice(0, 8),
+      ejemplos_rechazadas: lectura.rechazadas.slice(0, 8),
+    },
+  });
+});
+
+router.post('/casillas-ine/importar', upload.single('archivo'), async (req, res) => {
+  const anio = parseInt(req.body.anio, 10);
+  if (!Number.isInteger(anio) || anio < 2015 || anio > 2035) return res.status(400).json({ ok: false, error: 'El año del proceso electoral no es válido.' });
+  const p = await prepararImportacionCasillas(req);
+  if (p.error) return res.status(p.status).json({ ok: false, error: p.error });
+  await guardarListado(p.estadoId, anio, p.lectura.registros, `Listado INE ${anio}`);
+  const inicio = await iniciarGeocodificacion(p.estadoId);
+  res.status(201).json({ ok: true, data: { guardadas: p.lectura.registros.length, ubicacion_en_curso: inicio.iniciado }, mensaje: `${p.lectura.registros.length} casillas guardadas. Ya se están ubicando en el mapa, una por segundo.` });
+});
+
+router.post('/casillas-ine/geocodificar', async (req, res) => {
+  const estadoId = parseInt(req.body.estado_id, 10);
+  if (!Number.isInteger(estadoId)) return res.status(400).json({ ok: false, error: 'Falta el estado.' });
+  const r = await iniciarGeocodificacion(estadoId);
+  res.json({ ok: true, data: r });
+});
+
+router.get('/casillas-ine/estado', async (req, res) => {
+  const estadoId = parseInt(req.query.estado_id, 10);
+  if (!Number.isInteger(estadoId)) return res.status(400).json({ ok: false, error: 'Falta el estado.' });
+  await asegurarTablaCasillasIne();
+  res.json({ ok: true, data: { listados: await resumenListado(estadoId), proceso: estadoDelProceso() } });
 });
 
 export default router;

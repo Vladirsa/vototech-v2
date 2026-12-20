@@ -6,6 +6,7 @@ import { cargarEstrategia } from '../lib/numeroParaGanar.js';
 import { resumirConteo, estimarFinal, votosDelBloque, partidosDeClave, combinacionesDeCoalicion, CLAVES_SIN_CANDIDATO } from '../lib/conteoRapido.js';
 import { filtroTerritorioSql, CLAVES_NO_PARTIDO } from '../lib/territorio.js';
 import { centroDeSeccion, nombreDelEstado } from '../lib/geoUtils.js';
+import { asegurarTablaCasillasIne, resumenParaCampana, aplicarACampana } from '../lib/casillasIne.js';
 import { asegurarTablasJornada, jornadaLista, horaDelEvento, resumirJornada, HORAS_CORTE, MAXIMO_CASILLAS_POR_GENERAL } from '../lib/jornada.js';
 import { requiereAuth } from '../middleware/auth.js';
 import { getIo } from '../io.js';
@@ -91,6 +92,7 @@ router.use(requiereAuth);
 // Día D sigue funcionando sin ellas.
 router.use(async (req, res, next) => {
   try { await asegurarTablasJornada(); } catch (e) { console.error('No se pudieron preparar las tablas de jornada:', e.message); }
+  try { await asegurarTablaCasillasIne(); } catch (e) { console.error('No se pudo preparar la tabla de casillas del INE:', e.message); }
   next();
 });
 
@@ -208,6 +210,31 @@ router.post('/casillas-sugeridas/:seccion_numero/generar', async (req, res) => {
     creadas.push(r.rows[0]);
   }
   res.status(201).json({ ok: true, data: creadas, mensaje: `${creadas.length} casilla(s) nueva(s) creada(s) y posicionada(s) en el mapa — arrástralas a su ubicación real en cuanto la sepas.` });
+});
+
+/**
+ * 🆕 GET /api/dia-eleccion/casillas-ine/resumen
+ * Cuántas casillas de tu territorio tienen ubicación del listado
+ * oficial del INE y cuántas ya la están usando en el mapa.
+ */
+router.get('/casillas-ine/resumen', async (req, res) => {
+  const c = await query('SELECT territorio_tipo, territorio_id FROM campanas WHERE id=$1', [req.usuario.campana_id]);
+  const resumen = await resumenParaCampana(c.rows[0], req.usuario.estado_id, req.usuario.campana_id);
+  res.json({ ok: true, data: resumen });
+});
+
+/**
+ * 🆕 POST /api/dia-eleccion/casillas-ine/aplicar
+ * Pone en el mapa las casillas del listado del INE para el territorio de
+ * la campaña. NO mueve los puntos que ya acomodaste a mano, salvo que
+ * mandes { sobrescribir: true }.
+ */
+router.post('/casillas-ine/aplicar', async (req, res) => {
+  if (!ROLES_MANDO.includes(req.usuario.rol)) return res.status(403).json({ ok: false, error: 'Solo el candidato y su equipo de mando pueden hacer esto.' });
+  const c = await query('SELECT territorio_tipo, territorio_id FROM campanas WHERE id=$1', [req.usuario.campana_id]);
+  const r = await aplicarACampana({ campana: c.rows[0], estadoId: req.usuario.estado_id, campanaId: req.usuario.campana_id, sobrescribir: req.body?.sobrescribir === true });
+  registrarAuditoria({ campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre, accion: 'aplicar_ubicaciones_ine', tabla: 'casillas', detalle: r, ip: req.ip });
+  res.json({ ok: true, data: r, mensaje: r.aplicadas === 0 ? 'No había ubicaciones nuevas para aplicar.' : `${r.nuevas} casilla(s) nueva(s) y ${r.actualizadas} actualizada(s) en el mapa.` });
 });
 
 /**
@@ -353,6 +380,7 @@ router.post('/casillas', async (req, res) => {
   const campos = [];
   const valores = [];
   let i = 1;
+  if (d.lat !== undefined || d.lng !== undefined) campos.push("ubicacion_fuente='manual'");
   if (d.lat !== undefined) { campos.push(`lat=$${i++}`); valores.push(d.lat); }
   if (d.lng !== undefined) { campos.push(`lng=$${i++}`); valores.push(d.lng); }
   if (d.direccion !== undefined) { campos.push(`direccion=$${i++}`); valores.push(d.direccion); }
@@ -392,7 +420,7 @@ router.patch('/casillas/:id/posicion', async (req, res) => {
   const { lat, lng } = req.body;
   if (typeof lat !== 'number' || typeof lng !== 'number') return res.status(400).json({ ok: false, error: 'Coordenadas inválidas' });
   const resultado = await query(
-    `UPDATE casillas SET lat=$1, lng=$2 WHERE id=$3 AND campana_id=$4 RETURNING *`,
+    `UPDATE casillas SET lat=$1, lng=$2, ubicacion_fuente='manual' WHERE id=$3 AND campana_id=$4 RETURNING *`,
     [lat, lng, req.params.id, req.usuario.campana_id]
   );
   if (!resultado.rows[0]) return res.status(404).json({ ok: false, error: 'No encontrada' });
