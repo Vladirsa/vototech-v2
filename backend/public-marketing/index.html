@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=2">
+<link rel="stylesheet" href="/style.css?v=3">
 
 <!-- ══════════════════════════════════════════════════════════
      META PIXEL — reemplaza PON-AQUI-TU-PIXEL-ID por el número real
@@ -61,12 +61,46 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<symbol id="i-map" viewBox="0 0 24 24"><path d="M9 4 3 6.5v13L9 17l6 3 6-2.5v-13L15 7z"/><path d="M9 4v13M15 7v13"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15v3M12 9v9M17 5v13"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.4c2.2.7 3.5 2.6 3.5 5.6"/></symbol>
+<symbol id="i-network" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-vote" viewBox="0 0 24 24"><rect x="3" y="14" width="18" height="7" rx="1.5"/><path d="M9 3h6v8H9zM12 11v3"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-checksq" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h9"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></symbol>
+<symbol id="i-megaphone" viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h3l8 4V6L7 10H4a1 1 0 0 0-1 1zM19 9a4 4 0 0 1 0 6"/></symbol>
+<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><circle cx="16.5" cy="14.5" r="1"/></symbol>
+<symbol id="i-scale" viewBox="0 0 24 24"><path d="M12 3v18M6 21h12M5 7h14"/><path d="M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+<symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-landmark" viewBox="0 0 24 24"><path d="M3 21h18M5 21V10M9 21V10M15 21V10M19 21V10M2 10l10-7 10 7z"/></symbol>
+<symbol id="i-building" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="1"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></symbol>
+<symbol id="i-grad" viewBox="0 0 24 24"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/></symbol>
+<symbol id="i-sprout" viewBox="0 0 24 24"><path d="M12 21v-9"/><path d="M12 12C12 8 9 6 5 6c0 4 2 6 7 6z"/><path d="M12 14c0-3 2-5 7-5 0 3.5-2 5-7 5z"/></symbol>
+<symbol id="i-message" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.7 7.1L3 21l1.9-5.7A8 8 0 1 1 21 12z"/></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+<symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+<symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5M2 17.5 12 22l10-4.5"/></symbol>
+</defs></svg>
 
 <header>
   <nav>
     <a href="#" class="logo"><svg class="logo-mark" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14123D"/><path d="M16 20 L32 44 L48 20" stroke="#00D4B8" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="14" r="4" fill="#00D4B8"/></svg>VOTOTECH</a>
     <div class="navlinks">
       <a href="#producto">Producto</a>
+      <a href="#estados">Estados</a>
       <a href="#comparativa">Comparativa</a>
       <a href="#precios">Precios</a>
       <a href="#faq">Preguntas</a>
@@ -74,103 +108,117 @@
       <a href="#contacto">Contacto</a>
     </div>
     <div class="navcta">
-      <a href="#demo" class="btn btn-ghost">Ver demo</a>
       <a href="https://vototech-v2.vercel.app/cotizar" class="btn btn-teal">Cotiza en 1 minuto</a>
       <a href="https://vototech-v2.vercel.app/login" class="btn btn-primary">Ingresar al sistema →</a>
     </div>
   </nav>
 </header>
 
-<section class="hero">
-  <div class="hero-grid">
+<section class="hero hero2">
+  <div class="hero-grid hero2-grid">
     <div>
-      <p class="eyebrow">Hecho en México · Para toda la realidad electoral mexicana</p>
-      <h1>El sistema que organiza <em>tu territorio</em>, no solo tus contactos.</h1>
-      <p class="lead">VotoTech es la plataforma de campaña diseñada para operar en los 32 estados de México — con cartografía electoral oficial, estructura territorial real, hasta el nivel de sección.</p>
+      <p class="eyebrow">Plataforma de campaña · hecha en México</p>
+      <h1>Controla tu elección <em>sección por sección</em>, con datos y sin puntos ciegos.</h1>
+      <p class="lead">Territorio, estructura de equipo, promovidos y Día de la Elección en un solo sistema. Cómodo para el promotor en la calle y completo para quien dirige la campaña.</p>
       <div class="hero-ctas">
-        <a href="#demo" class="btn btn-teal">Solicitar una demo →</a>
-        <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" target="_blank" rel="noopener" class="btn btn-primary">📅 Agenda tu cita →</a>
-        <a href="#producto" class="btn btn-ghost" style="border-color:rgba(255,255,255,0.25); color:#fff;">Ver qué incluye</a>
+        <a href="https://vototech-v2.vercel.app/cotizar" class="btn btn-teal">Cotiza en 1 minuto <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
+        <a href="https://vototech-v2.vercel.app/login?demo=1" class="btn btn-light" target="_blank" rel="noopener">Entrar a la demo con 1 clic</a>
       </div>
-      <p class="hero-note">Sin importar el tamaño de tu campaña — municipal, distrital, o estatal.</p>
+      <a class="hero-wa" href="https://wa.me/522461217072?text=Hola%2C%20quiero%20conocer%20VotoTech%20para%20mi%20campa%C3%B1a." target="_blank" rel="noopener"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-message"/></svg> Prefiero escribir por WhatsApp</a>
+      <p class="hero-note">Ayuntamientos · Diputaciones · Gubernatura · Elección judicial</p>
+    </div>
+    <div class="secmap" id="secmap" aria-label="Ejemplo ilustrativo de mapa por secciones">
+      <div class="secmap-head"><span class="secmap-tag">Ejemplo ilustrativo · datos simulados</span><span class="secmap-live"><i></i> Actualizándose</span></div>
+      <svg id="secmap-svg" viewBox="0 0 580 372" role="group" aria-label="Secciones electorales de ejemplo"></svg>
+      <div class="secmap-legend">
+        <span><i class="lg crit"></i>Críticas</span><span><i class="lg disp"></i>En disputa</span><span><i class="lg cons"></i>Consolidar</span>
+      </div>
+      <div class="secmap-info" id="secmap-info" aria-live="polite"></div>
     </div>
   </div>
-  <div class="map-stage">
-    <svg viewBox="0 0 900 620" preserveAspectRatio="xMidYMid meet" aria-label="Mapa electoral de México, cobertura nacional VotoTech">
-      <g id="mapa-secciones"></g>
-    </svg>
-    <div class="map-badge">🇲🇽 Cobertura nacional — pregúntanos por tu estado y te preparamos tu demo</div>
-    <div class="hero-stats">
-      <div class="hstat"><div class="n">32</div><div class="l">Estados de cobertura</div></div>
-      <div class="hstat"><div class="n">16</div><div class="l">Módulos operativos</div></div>
-      <div class="hstat"><div class="n">100%</div><div class="l">Cartografía electoral oficial</div></div>
-      <div class="hstat"><div class="n">24/7</div><div class="l">Respaldo automático</div></div>
+  <div class="proof-bar">
+    <div class="proof"><b>16</b><span>módulos operativos integrados</span></div>
+    <div class="proof"><b>32</b><span>estados: te preparamos tu territorio</span></div>
+    <div class="proof"><b>Sección → casilla</b><span>estructura y cobertura hasta la casilla</span></div>
+    <div class="proof"><b>Diario</b><span>respaldo automático de tu información</span></div>
+  </div>
+</section>
+
+<section class="caos-control" id="caos-control">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Dos formas de llevar una campaña</p>
+      <h2>De los chats y hojas sueltas, a un tablero único.</h2>
+      <p>La diferencia no está en trabajar más, sino en saber en tiempo real dónde hay trabajo hecho y dónde falta.</p>
+    </div>
+    <div class="cc-grid">
+      <div class="cc-col cc-caos">
+        <h3>Campaña tradicional</h3>
+        <ul>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"/></svg><span>Grupos de WhatsApp que nadie alcanza a leer y listas que se pierden.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"/></svg><span>Excel desactualizado: cada coordinador con su propia versión.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"/></svg><span>No sabes qué sección está sin trabajar hasta que ya es tarde.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"/></svg><span>Gastos con comprobantes dispersos: riesgo al llegar la fiscalización.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-x"/></svg><span>Día de la Elección a base de llamadas sueltas para saber cómo van las casillas.</span></li>
+        </ul>
+      </div>
+      <div class="cc-col cc-control">
+        <h3>Campaña con VotoTech</h3>
+        <ul>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Un solo sistema para toda la estructura, con permisos por rol.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Cada promovido registrado una vez, con detección de duplicados y confirmación.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Mapa por sección con prioridades: ves dónde falta equipo y dónde hay que defender.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Ingresos y gastos con foto y ubicación, con bitácora de auditoría.</span></li>
+          <li><svg class="i" aria-hidden="true" focusable="false"><use href="#i-check"/></svg><span>Día de la Elección con resultados por casilla en tiempo real.</span></li>
+        </ul>
+      </div>
     </div>
   </div>
 </section>
 
-<section style="padding:56px 0;">
+<section class="judicial-band" id="judicial">
   <div class="wrap">
-    <div class="section-head" style="margin-bottom:32px;">
-      <p class="eyebrow">Cobertura nacional</p>
-      <h2 style="font-size:26px;">Un sistema, los 32 estados de México.</h2>
-      <p>VotoTech se alimenta con la cartografía y el histórico electoral de tu estado — no se reconstruye. Nos dices dónde contiendes, y preparamos tu demo con tu propio territorio cargado.</p>
-    </div>
-
-    <div class="expansion-pasos">
-      <div class="exp-paso">
-        <div class="exp-paso-num">1</div>
-        <h4>Nos dices tu estado</h4>
-        <p>Y para qué elección contiendes — municipal, distrital, o estatal.</p>
-      </div>
-      <div class="exp-paso-flecha">→</div>
-      <div class="exp-paso">
-        <div class="exp-paso-num">2</div>
-        <h4>Preparamos tu demo</h4>
-        <p>Con la cartografía y el territorio real de tu estado ya cargados — no una demo genérica.</p>
-      </div>
-      <div class="exp-paso-flecha">→</div>
-      <div class="exp-paso">
-        <div class="exp-paso-num">3</div>
-        <h4>Arrancas con todo</h4>
-        <p>Los 16 módulos funcionando desde el primer día, con tu equipo.</p>
-      </div>
-    </div>
-
-    <div class="estados-slider" style="margin-top:36px;">
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Tlaxcala</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Puebla</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Hidalgo</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Veracruz</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Estado de México</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Oaxaca</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Jalisco</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Guanajuato</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Michoacán</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Chiapas</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Guerrero</h4></div>
-      <div class="estado-card"><div class="estado-ic">🗺️</div><h4>Nuevo León</h4></div>
-    </div>
-
-    <div class="expansion-cta">
+    <div class="jud-grid">
       <div>
-        <h3>¿Cuál es tu estado?</h3>
-        <p>Mándanos mensaje con tu estado y para qué elección contiendes — te preparamos tu demo con tu propio territorio.</p>
+        <p class="eyebrow jud-eyebrow">Elecciones judiciales · federales y estatales</p>
+        <h2>Tu candidatura judicial no tiene un partido detrás. Puede tener una estructura propia.</h2>
+        <p>Jueces y magistrados también se eligen por voto popular. Sin la maquinaria de un partido, la organización del territorio, del equipo y de los recursos recae en ti. VotoTech te la da en un sistema, con las reglas propias de esa elección.</p>
+        <p class="jud-nota">Las campañas judiciales tienen restricciones específicas; valida tu operación con tu asesor jurídico.</p>
       </div>
-      <a href="https://wa.me/522461217072?text=Hola%2C%20contiendo%20en%20el%20estado%20de%20%5BTU%20ESTADO%5D%20y%20quiero%20que%20me%20preparen%20una%20demo%20de%20VotoTech." target="_blank" rel="noopener" class="btn btn-teal" style="flex-shrink:0;">Pide tu demo por estado →</a>
+      <div class="jud-cta">
+        <a href="https://wa.me/522461217072?text=Hola%2C%20contiendo%20para%20una%20elecci%C3%B3n%20judicial%20y%20quiero%20informaci%C3%B3n%20de%20VotoTech." target="_blank" rel="noopener" class="btn btn-teal">Soy candidato judicial <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
+        <a href="https://vototech-v2.vercel.app/cotizar" class="btn btn-light">Cotizar elección judicial</a>
+      </div>
     </div>
   </div>
 </section>
 
-<section style="background:var(--navy); padding:48px 0;">
+<section id="estados" class="estados2">
   <div class="wrap">
-    <div style="display:flex; align-items:center; gap:24px; flex-wrap:wrap;">
-      <div style="flex:1; min-width:280px;">
-        <p class="eyebrow" style="color:#8583B0;">Nuevo mercado</p>
-        <h2 style="color:#fff; font-size:24px; margin:8px 0 10px;">Elecciones Judiciales — federales y estatales.</h2>
-        <p style="color:#C7C5E8; font-size:14px; max-width:520px;">Desde la reforma judicial, jueces y magistrados también se eligen por voto popular — con su propia estructura de campaña, territorio, y necesidad de organización. Es el mismo problema, un mercado distinto.</p>
+    <div class="section-head">
+      <p class="eyebrow">Cobertura nacional</p>
+      <h2>Elige tu estado y prepáranos tu demo.</h2>
+      <p>Toca tu estado en el mapa o búscalo. Preparamos la demo con tu propio territorio, no una genérica.</p>
+    </div>
+    <div class="mx-grid">
+      <div class="mx-mapwrap">
+        <svg class="mx-map" viewBox="0 0 900 620" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Mapa de México con los 32 estados">
+          <g id="mapa-secciones"></g>
+        </svg>
       </div>
-      <a href="https://wa.me/522461217072?text=Hola%2C%20contiendo%20para%20una%20elecci%C3%B3n%20judicial%20y%20quiero%20informaci%C3%B3n%20de%20VotoTech." target="_blank" rel="noopener" class="btn btn-teal" style="flex-shrink:0;">Soy candidato judicial →</a>
+      <div class="mx-panel">
+        <label for="mx-buscar" class="mx-label">Busca tu estado</label>
+        <input id="mx-buscar" class="mx-input" type="search" placeholder="Ej. Puebla" autocomplete="off">
+        <p class="mx-label" id="mx-tipo-label">¿Qué elección te interesa?</p>
+        <div class="mx-tipos" role="group" aria-labelledby="mx-tipo-label">
+          <button type="button" class="mx-tipo on" data-tipo="ejecutiva">Ejecutiva</button>
+          <button type="button" class="mx-tipo" data-tipo="legislativa">Legislativa</button>
+          <button type="button" class="mx-tipo" data-tipo="judicial">Judicial</button>
+        </div>
+        <p class="mx-hint" id="mx-tipo-hint"></p>
+        <div class="mx-lista" id="mx-lista" role="list"></div>
+        <div class="mx-ficha" id="mx-ficha" aria-live="polite"></div>
+      </div>
     </div>
   </div>
 </section>
@@ -225,42 +273,42 @@
       <p>No es un CRM genérico adaptado — cada módulo está pensado desde cero para cómo de verdad funciona una campaña en México.</p>
     </div>
     <div class="mod-categoria">
-      <h3 class="mod-cat-titulo">🗺️ Territorio e Inteligencia</h3>
+      <h3 class="mod-cat-titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg> Territorio e Inteligencia</h3>
       <div class="modulos-grid">
-        <div class="mod-card"><div class="ic">🗺️</div><h4>Mapa Electoral</h4><p>Secciones reales coloreadas por histórico, con mapa de calor por partido.</p></div>
-        <div class="mod-card"><div class="ic">🎯</div><h4>Motor de Priorización</h4><p>Qué secciones vale la pena pelear, con datos reales, no intuición.</p></div>
-        <div class="mod-card"><div class="ic">🚨</div><h4>Motor de Riesgos</h4><p>Detecta solo operadores inactivos, municipios sin cobertura, metas incumplidas.</p></div>
-        <div class="mod-card"><div class="ic">📊</div><h4>Estadística Real</h4><p>Intervalos de confianza, Monte Carlo, sin inventar precisión.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg></div><h4>Mapa Electoral</h4><p>Secciones reales coloreadas por histórico, con mapa de calor por partido.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-target"/></svg></div><h4>Motor de Priorización</h4><p>Qué secciones vale la pena pelear, con datos reales, no intuición.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg></div><h4>Motor de Riesgos</h4><p>Detecta solo operadores inactivos, municipios sin cobertura, metas incumplidas.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg></div><h4>Estadística Real</h4><p>Intervalos de confianza, Monte Carlo, sin inventar precisión.</p></div>
       </div>
     </div>
 
     <div class="mod-categoria">
-      <h3 class="mod-cat-titulo">🤝 Estructura y Equipo</h3>
+      <h3 class="mod-cat-titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Estructura y Equipo</h3>
       <div class="modulos-grid">
-        <div class="mod-card"><div class="ic">🤝</div><h4>CRM Electoral</h4><p>Cada promovido, con detección automática de duplicados.</p></div>
-        <div class="mod-card"><div class="ic">🗂️</div><h4>Estructura</h4><p>Organigrama jerárquico real, con aprobación en cascada por nivel.</p></div>
-        <div class="mod-card"><div class="ic">🏆</div><h4>Ranking del Equipo</h4><p>Puntos y niveles por actividad real — motivación con reconocimiento.</p></div>
-        <div class="mod-card"><div class="ic">📅</div><h4>Agenda de Persuadibles</h4><p>Seguimiento programado a quien todavía no se compromete.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-users"/></svg></div><h4>CRM Electoral</h4><p>Cada promovido, con detección automática de duplicados.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-network"/></svg></div><h4>Estructura</h4><p>Organigrama jerárquico real, con aprobación en cascada por nivel.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-trophy"/></svg></div><h4>Ranking del Equipo</h4><p>Puntos y niveles por actividad real — motivación con reconocimiento.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg></div><h4>Agenda de Persuadibles</h4><p>Seguimiento programado a quien todavía no se compromete.</p></div>
       </div>
     </div>
 
     <div class="mod-categoria">
-      <h3 class="mod-cat-titulo">🗳️ Día de la Elección</h3>
+      <h3 class="mod-cat-titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-vote"/></svg> Día de la Elección</h3>
       <div class="modulos-grid">
-        <div class="mod-card"><div class="ic">🗳️</div><h4>Captura en Vivo</h4><p>Foto de acta con lectura asistida por IA, resultados en tiempo real.</p></div>
-        <div class="mod-card"><div class="ic">🪑</div><h4>Cobertura de Casillas</h4><p>Base oficial estimada con la regla del INE — sabes qué te falta cubrir.</p></div>
-        <div class="mod-card"><div class="ic">🚧</div><h4>Incidencias</h4><p>Reporte georreferenciado con evidencia fotográfica, para denunciar.</p></div>
-        <div class="mod-card"><div class="ic">📣</div><h4>Marketing</h4><p>WhatsApp masivo segmentado — gratuito o automatizado.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-vote"/></svg></div><h4>Captura en Vivo</h4><p>Foto de acta con lectura asistida por IA, resultados en tiempo real.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-checksq"/></svg></div><h4>Cobertura de Casillas</h4><p>Base oficial estimada con la regla del INE — sabes qué te falta cubrir.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-flag"/></svg></div><h4>Incidencias</h4><p>Reporte georreferenciado con evidencia fotográfica, para denunciar.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-megaphone"/></svg></div><h4>Marketing</h4><p>WhatsApp masivo segmentado — gratuito o automatizado.</p></div>
       </div>
     </div>
 
     <div class="mod-categoria">
-      <h3 class="mod-cat-titulo">⚖️ Administración y Cumplimiento</h3>
+      <h3 class="mod-cat-titulo"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-scale"/></svg> Administración y Cumplimiento</h3>
       <div class="modulos-grid">
-        <div class="mod-card"><div class="ic">💰</div><h4>Administración</h4><p>Ingresos y gastos con foto de evidencia y ubicación — el detalle que pide el INE.</p></div>
-        <div class="mod-card"><div class="ic">⚖️</div><h4>Jurídico</h4><p>Calendario electoral, quejas, documentos, bitácora de auditoría.</p></div>
-        <div class="mod-card"><div class="ic">📺</div><h4>Activos</h4><p>Inventario de propaganda con alerta de actos anticipados de campaña.</p></div>
-        <div class="mod-card"><div class="ic">💾</div><h4>Respaldo Automático</h4><p>Toda tu información resguardada sola, todos los días, sin que nadie lo active.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-wallet"/></svg></div><h4>Administración</h4><p>Ingresos y gastos con foto de evidencia y ubicación — el detalle que pide el INE.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-scale"/></svg></div><h4>Jurídico</h4><p>Calendario electoral, quejas, documentos, bitácora de auditoría.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-monitor"/></svg></div><h4>Activos</h4><p>Inventario de propaganda con alerta de actos anticipados de campaña.</p></div>
+        <div class="mod-card"><div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-database"/></svg></div><h4>Respaldo Automático</h4><p>Toda tu información resguardada sola, todos los días, sin que nadie lo active.</p></div>
       </div>
     </div>
   </div>
@@ -269,44 +317,44 @@
 <section id="proximos" style="background:var(--paper2); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
   <div class="wrap">
     <div class="section-head">
-      <p class="eyebrow">🔜 Lo que viene</p>
+      <p class="eyebrow">Lo que viene</p>
       <h2>VotoTech no termina el día de la elección.</h2>
       <p>Servicios en diseño, para cuando tu proyecto político siga vivo después de la jornada electoral.</p>
     </div>
     <div class="proximos-grid">
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">🏛️</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-landmark"/></svg></div>
         <h4>Estructura partidista permanente</h4>
         <p>Para partidos que necesitan organización territorial todo el año, no solo en campaña: afiliación, asambleas internas, capacitación de cuadros.</p>
       </div>
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">🏙️</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-building"/></svg></div>
         <h4>Gestión de gobierno municipal</h4>
         <p>Para presidentes municipales ya electos: mapeo de necesidades por sección, seguimiento de promesas de campaña, gestión de comités vecinales y obra pública.</p>
       </div>
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">📊</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg></div>
         <h4>Consultoría política y análisis de datos</h4>
         <p>Estudios de opinión continuos, simulaciones electorales, y análisis de resultados pasados para candidatos que se preparan con anticipación.</p>
       </div>
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">🌱</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-sprout"/></svg></div>
         <h4>Precampaña permanente</h4>
         <p>Construcción gradual de estructura territorial y base de voluntarios, meses o años antes de que arranque la campaña oficial.</p>
       </div>
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">🏢</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-building"/></svg></div>
         <h4>Versión corporativa</h4>
         <p>La misma organización territorial, sin branding político — para empresas de venta directa, cadenas retail y organizaciones sociales.</p>
       </div>
       <div class="proximo-card">
         <span class="proximo-badge">EN DISEÑO</span>
-        <div class="ic">🎓</div>
+        <div class="ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-grad"/></svg></div>
         <h4>Educación cívica y transparencia</h4>
         <p>Herramientas para observadores electorales y ciudadanos que dan seguimiento a promesas de campaña — sociedad civil, no partidos.</p>
       </div>
@@ -315,104 +363,118 @@
   </div>
 </section>
 
-<section id="pantallas" style="background:var(--white); border-top:1px solid var(--line); border-bottom:1px solid var(--line);">
+<section id="pantallas" class="showcase">
   <div class="wrap">
     <div class="section-head">
       <p class="eyebrow">Así se ve por dentro</p>
       <h2>Simple para el promotor, completo para el candidato.</h2>
-      <p>La misma plataforma, dos experiencias — una pantalla para quien toca puertas, un panel completo para quien dirige.</p>
+      <p>La misma plataforma, dos experiencias. Elige una vista: la pantalla del celular cambia contigo. Todo lo que ves son datos de ejemplo.</p>
     </div>
-    <div class="pantallas-grid">
-      <div class="pantallas-2x2">
-        <div class="mock-browser">
-          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">app.vototech.com.mx/dashboard</div></div>
-          <div class="mock-body mock-dashboard">
-            <div class="mock-dash-row">
-              <div class="mock-card teal"><div class="mock-num">1,247</div><div class="mock-lbl">Promovidos</div></div>
-              <div class="mock-card gold"><div class="mock-num">38%</div><div class="mock-lbl">Avance a meta</div></div>
-              <div class="mock-card"><div class="mock-num">412</div><div class="mock-lbl">Secciones cubiertas</div></div>
+    <div class="sc-grid">
+      <div class="sc-main">
+        <div class="sc-tabs" role="tablist" aria-label="Vistas del sistema">
+          <button role="tab" id="tab-dash" aria-controls="pan-dash" aria-selected="true" class="sc-tab on" data-v="dash"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg>Dashboard</button>
+          <button role="tab" id="tab-mapa" aria-controls="pan-mapa" aria-selected="false" class="sc-tab" data-v="mapa" tabindex="-1"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg>Mapa seccional</button>
+          <button role="tab" id="tab-estr" aria-controls="pan-estr" aria-selected="false" class="sc-tab" data-v="estr" tabindex="-1"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-network"/></svg>Estructura</button>
+          <button role="tab" id="tab-dia" aria-controls="pan-dia" aria-selected="false" class="sc-tab" data-v="dia" tabindex="-1"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-vote"/></svg>Día D en vivo</button>
+        </div>
+        <div class="mock-browser sc-browser">
+          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url" id="sc-url">app.vototech.com.mx/dashboard</div><span class="sc-sim">Datos de ejemplo</span></div>
+          <div class="mock-body sc-body">
+
+            <div class="sc-pan on" id="pan-dash" role="tabpanel" aria-labelledby="tab-dash">
+              <div class="mock-dash-row">
+                <div class="mock-card teal"><div class="mock-num">1,247</div><div class="mock-lbl">Promovidos</div></div>
+                <div class="mock-card gold"><div class="mock-num">38%</div><div class="mock-lbl">Avance a meta</div></div>
+                <div class="mock-card"><div class="mock-num">412</div><div class="mock-lbl">Secciones cubiertas</div></div>
+              </div>
+              <div class="mock-alert"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-zap"/></svg> Motor de Inteligencia: la sección 112 cayó 12% en actividad esta semana</div>
+              <div class="mock-bars">
+                <div class="mock-bar-item"><span>Zona norte</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:61%;background:var(--teal)"></div></div></div>
+                <div class="mock-bar-item"><span>Zona centro</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:44%;background:#c9a227"></div></div></div>
+                <div class="mock-bar-item"><span>Zona sur</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:23%;background:#EF4444"></div></div></div>
+              </div>
             </div>
-            <div class="mock-alert">⚡ Motor de Inteligencia: la sección 112 cayó 12% en actividad esta semana</div>
-            <div class="mock-bars">
-              <div class="mock-bar-item"><span>MORENA</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:61%;background:var(--teal)"></div></div></div>
-              <div class="mock-bar-item"><span>PAN</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:24%;background:#64748b"></div></div></div>
-              <div class="mock-bar-item"><span>PRI</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:15%;background:#64748b"></div></div></div>
+
+            <div class="sc-pan" id="pan-mapa" role="tabpanel" aria-labelledby="tab-mapa" hidden>
+              <div class="mock-alert"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-map"/></svg> Distrito Local 4: 26 de 40 secciones con estructura asignada</div>
+              <svg id="mini-heat" class="mini-heat" viewBox="0 0 580 372" aria-label="Mapa de calor de ejemplo"></svg>
+              <div class="mock-dash-row">
+                <div class="mock-card"><div class="mock-num n-crit">12</div><div class="mock-lbl">Críticas</div></div>
+                <div class="mock-card"><div class="mock-num n-disp">8</div><div class="mock-lbl">En disputa</div></div>
+                <div class="mock-card"><div class="mock-num n-cons">20</div><div class="mock-lbl">Consolidar</div></div>
+              </div>
             </div>
+
+            <div class="sc-pan" id="pan-estr" role="tabpanel" aria-labelledby="tab-estr" hidden>
+              <ul class="tree">
+                <li><span class="nd nd-top"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-flag"/></svg> Candidatura</span>
+                  <ul>
+                    <li><span class="nd"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Coord. Distrital Norte · Ana <em class="ok">al día</em></span>
+                      <ul>
+                        <li><span class="nd">Coord. Municipal A <em class="ok">al día</em></span>
+                          <ul><li><span class="nd">Sección 112 · 14 promotores <em class="ok">al día</em></span></li>
+                              <li><span class="nd">Sección 118 · 9 promotores <em class="warn">poco avance</em></span></li></ul></li>
+                        <li><span class="nd">Coord. Municipal B <em class="bad">5 días sin reportar</em></span>
+                          <ul><li><span class="nd">Sección 88 · sin coordinador <em class="bad">vacante</em></span></li></ul></li>
+                      </ul></li>
+                    <li><span class="nd"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-users"/></svg> Coord. Distrital Sur · Luis <em class="ok">al día</em></span></li>
+                  </ul></li>
+              </ul>
+              <div class="mock-alert"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg> Motor de Riesgos: el coordinador de la sección 88 lleva 5 días sin reportar</div>
+            </div>
+
+            <div class="sc-pan" id="pan-dia" role="tabpanel" aria-labelledby="tab-dia" hidden>
+              <div class="mock-alert"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-vote"/></svg> Día de la Elección: simulación con actualización en vivo</div>
+              <div class="mock-dash-row">
+                <div class="mock-card teal"><div class="mock-num" id="dia-rep">0</div><div class="mock-lbl">Casillas reportadas de 412</div></div>
+                <div class="mock-card gold"><div class="mock-num" id="dia-part">0%</div><div class="mock-lbl">Participación reportada</div></div>
+                <div class="mock-card"><div class="mock-num n-crit" id="dia-inc">0</div><div class="mock-lbl">Incidencias urgentes</div></div>
+              </div>
+              <div class="dia-prog"><div class="dia-prog-fill" id="dia-bar"></div></div>
+              <p class="dia-prog-lbl">Cobertura de reporte por casilla</p>
+              <div class="mock-bars">
+                <div class="mock-bar-item"><span>Tu candidatura</span><div class="mock-bar-track"><div class="mock-bar-fill" id="dia-a" style="width:0;background:var(--teal)"></div></div></div>
+                <div class="mock-bar-item"><span>Opción 2</span><div class="mock-bar-track"><div class="mock-bar-fill" id="dia-b" style="width:0;background:#64748b"></div></div></div>
+                <div class="mock-bar-item"><span>Otras</span><div class="mock-bar-track"><div class="mock-bar-fill" id="dia-c" style="width:0;background:#475569"></div></div></div>
+              </div>
+            </div>
+
           </div>
         </div>
-          <p class="mock-caption-mini">📊 Dashboard</p>
-
-        <div class="mock-browser">
-          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">app.vototech.com.mx/mapa</div></div>
-          <div class="mock-body mock-dashboard">
-            <div class="mock-alert">🗺️ Distrito Local 4 — 26 de 40 secciones con estructura asignada</div>
-            <div class="mock-dash-row">
-              <div class="mock-card teal"><div class="mock-num">🔴 12</div><div class="mock-lbl">Críticas</div></div>
-              <div class="mock-card gold"><div class="mock-num">🟡 8</div><div class="mock-lbl">Disputa</div></div>
-              <div class="mock-card"><div class="mock-num">🟢 20</div><div class="mock-lbl">Consolidar</div></div>
-            </div>
-            <div class="mock-bars">
-              <div class="mock-bar-item"><span>Sección 112 — Base</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:78%;background:var(--teal)"></div></div></div>
-              <div class="mock-bar-item"><span>Sección 118 — Persuadible</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:45%;background:#c9a227"></div></div></div>
-            </div>
-          </div>
-        </div>
-          <p class="mock-caption-mini">🗺️ Mapa Electoral</p>
-
-        <div class="mock-browser">
-          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">app.vototech.com.mx/estructura</div></div>
-          <div class="mock-body mock-dashboard">
-            <div class="mock-dash-row">
-              <div class="mock-card teal"><div class="mock-num">🏆 Leyenda</div><div class="mock-lbl">Ana — Coord. Norte</div></div>
-              <div class="mock-card"><div class="mock-num">⭐ Estrella</div><div class="mock-lbl">Luis — Coord. Sur</div></div>
-            </div>
-            <div class="mock-alert">🚨 Motor de Riesgos: Coordinador de la sección 88 lleva 5 días sin reportar</div>
-            <div class="mock-bars">
-              <div class="mock-bar-item"><span>Cobertura de casillas</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:82%;background:var(--teal)"></div></div></div>
-              <div class="mock-bar-item"><span>Metas cumplidas hoy</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:67%;background:#c9a227"></div></div></div>
-            </div>
-          </div>
-        </div>
-          <p class="mock-caption-mini">🗂️ Estructura</p>
-
-        <div class="mock-browser">
-          <div class="mock-bar"><span></span><span></span><span></span><div class="mock-url">app.vototech.com.mx/dia-eleccion</div></div>
-          <div class="mock-body mock-dashboard">
-            <div class="mock-alert">🗳️ Día de la Elección — actualizando cada 20 segundos</div>
-            <div class="mock-dash-row">
-              <div class="mock-card teal"><div class="mock-num">340</div><div class="mock-lbl">Casillas reportadas</div></div>
-              <div class="mock-card gold"><div class="mock-num">89%</div><div class="mock-lbl">Participación</div></div>
-              <div class="mock-card"><div class="mock-num">3</div><div class="mock-lbl">Incidencias urgentes</div></div>
-            </div>
-            <div class="mock-bars">
-              <div class="mock-bar-item"><span>MORENA</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:58%;background:var(--teal)"></div></div></div>
-              <div class="mock-bar-item"><span>PAN</span><div class="mock-bar-track"><div class="mock-bar-fill" style="width:31%;background:#64748b"></div></div></div>
-            </div>
-          </div>
-        </div>
-          <p class="mock-caption-mini">🗳️ Día de la Elección</p>
-
-        
       </div>
 
-      <div class="mock-phone">
+      <div class="mock-phone sc-phone">
         <div class="mock-phone-frame">
           <div class="mock-phone-notch"></div>
-          <div class="mock-phone-screen">
-            <div class="mock-ph-title">¡Vota por tu candidato!</div>
-            <div class="mock-ph-ring">
-              <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#2a2760" stroke-width="8"/><circle cx="50" cy="50" r="42" fill="none" stroke="#00D4B8" stroke-width="8" stroke-dasharray="264" stroke-dashoffset="92" stroke-linecap="round" transform="rotate(-90 50 50)"/></svg>
-              <div class="mock-ph-ring-num">7<span>/10</span></div>
+          <div class="mock-phone-screen" id="sc-phone">
+            <div class="ph on" data-ph="dash">
+              <div class="mock-ph-title">Tu meta de hoy</div>
+              <div class="mock-ph-ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="#2a2760" stroke-width="8"/><circle cx="50" cy="50" r="42" fill="none" stroke="#00D4B8" stroke-width="8" stroke-dasharray="184.7 263.9" stroke-linecap="round" transform="rotate(-90 50 50)"/></svg><div class="mock-ph-ring-num">7<span>/10</span></div></div>
+              <button type="button" class="mock-ph-btn" tabindex="-1">+ Agregar persona</button>
+              <div class="mock-ph-list"><div class="mock-ph-item"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg> María López · Sección 112</div><div class="mock-ph-item"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg> Juan Pérez · Sección 112</div></div>
             </div>
-            <div class="mock-ph-sub">Meta de hoy</div>
-            <button class="mock-ph-btn">+ Agregar persona</button>
-            <div class="mock-ph-list">
-              <div class="mock-ph-item">✓ María López — Sección 112</div>
-              <div class="mock-ph-item">✓ Juan Pérez — Sección 112</div>
+            <div class="ph" data-ph="mapa">
+              <div class="mock-ph-title">Tu sección: 112</div>
+              <div class="ph-block"><b>3 calles</b><span>asignadas hoy</span></div>
+              <div class="ph-block"><b>14 de 20</b><span>visitas hechas</span></div>
+              <button type="button" class="mock-ph-btn" tabindex="-1">Ver mi ruta</button>
+            </div>
+            <div class="ph" data-ph="estr">
+              <div class="mock-ph-title">Tu equipo</div>
+              <div class="ph-block"><b>Ana</b><span>Tu coordinadora</span></div>
+              <div class="ph-block"><b>9 promotores</b><span>en tu sección</span></div>
+              <button type="button" class="mock-ph-btn" tabindex="-1">Reportar avance</button>
+            </div>
+            <div class="ph" data-ph="dia">
+              <div class="mock-ph-title">Casilla 1234 B1</div>
+              <div class="ph-block"><b>Foto del acta</b><span>con lectura asistida</span></div>
+              <div class="ph-block"><b>Incidencia</b><span>con foto y ubicación</span></div>
+              <button type="button" class="mock-ph-btn" tabindex="-1">Enviar resultado</button>
             </div>
           </div>
         </div>
-        <p class="mock-caption">La pantalla completa de un promotor — así de simple</p>
+        <p class="mock-caption">La pantalla de un promotor: así de simple</p>
       </div>
     </div>
   </div>
@@ -428,17 +490,17 @@
     <div class="tablewrap">
       <table class="cmp">
         <tr><th></th><th class="us">VotoTech</th><th>Vote360</th><th>NationBuilder</th><th>Salesforce</th></tr>
-        <tr><td>Diseñado para México</td><td class="us yes">✓</td><td class="yes">✓</td><td class="no">✕</td><td class="no">Adaptable</td></tr>
-        <tr><td>Ayuntamientos y Pdte. de Comunidad</td><td class="us yes">✓</td><td class="yes">✓</td><td class="no">✕</td><td class="no">Adaptable</td></tr>
-        <tr><td>Estructura Estado → Distrito → Municipio → Sección</td><td class="us yes">✓</td><td>Parcial</td><td class="no">✕</td><td class="no">Adaptable</td></tr>
-        <tr><td>Motor de Inteligencia Electoral (IA)</td><td class="us yes">✓</td><td class="no">—</td><td class="no">Integraciones</td><td class="no">Integraciones</td></tr>
-        <tr><td>Honestidad estadística (IC, Monte Carlo)</td><td class="us yes">✓</td><td class="no">✕</td><td class="no">✕</td><td class="no">✕</td></tr>
-        <tr><td>Administración financiera nivel INE</td><td class="us yes">✓</td><td class="no">—</td><td class="no">✕</td><td class="yes">✓</td></tr>
-        <tr><td>Respaldo automático diario</td><td class="us yes">✓</td><td>?</td><td>?</td><td class="yes">✓</td></tr>
+        <tr><td>Diseñado para México</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="no">Adaptable</td></tr>
+        <tr><td>Ayuntamientos y Pdte. de Comunidad</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="no">Adaptable</td></tr>
+        <tr><td>Estructura Estado → Distrito → Municipio → Sección</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td>Parcial</td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="no">Adaptable</td></tr>
+        <tr><td>Motor de Inteligencia Electoral (IA)</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="no">—</td><td class="no">Integraciones</td><td class="no">Integraciones</td></tr>
+        <tr><td>Honestidad estadística (IC, Monte Carlo)</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td></tr>
+        <tr><td>Administración financiera nivel INE</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td class="no">—</td><td class="no"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-x"/></svg></td><td class="yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td></tr>
+        <tr><td>Respaldo automático diario</td><td class="us yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td><td>?</td><td>?</td><td class="yes"><svg class="i i-sm" aria-hidden="true" focusable="false"><use href="#i-check"/></svg></td></tr>
       </table>
     </div>
     <div style="text-align:center; margin-top:32px;">
-      <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" target="_blank" rel="noopener" class="btn btn-teal">📅 Compruébalo tú mismo — agenda tu cita →</a>
+      <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" target="_blank" rel="noopener" class="btn btn-teal"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg> Compruébalo tú mismo — agenda tu cita →</a>
     </div>
   </div>
 </section>
@@ -449,6 +511,34 @@
       <p class="eyebrow">Precios</p>
       <h2>Un plan para cada tamaño de campaña.</h2>
       <p>Sin letras chiquitas — el precio incluye soporte, respaldo automático, y actualizaciones.</p>
+    </div>
+    <div class="quoter" id="cotizador-rapido">
+      <div class="q-head">
+        <h3>Cotizador rápido</h3>
+        <p>Dinos qué cargo y qué tamaño de estructura, y te decimos qué plan te conviene. El precio exacto sale según los electores de tu territorio.</p>
+      </div>
+      <div class="q-form">
+        <div class="q-field">
+          <label for="q-cargo">Cargo</label>
+          <select id="q-cargo">
+            <option value="ayuntamiento">Presidencia Municipal</option>
+            <option value="comunidad">Presidencia de Comunidad</option>
+            <option value="dip_local">Diputación Local</option>
+            <option value="dip_fed">Diputación Federal</option>
+            <option value="judicial">Elección Judicial</option>
+            <option value="gobernador">Gubernatura</option>
+          </select>
+        </div>
+        <div class="q-field">
+          <label for="q-estr">Nivel de estructura</label>
+          <select id="q-estr">
+            <option value="chica">Chica: hasta unas 50 personas</option>
+            <option value="media">Media: unas 50 a 300 personas</option>
+            <option value="grande">Grande: más de 300 personas</option>
+          </select>
+        </div>
+      </div>
+      <div class="q-result" id="q-result" aria-live="polite"></div>
     </div>
     <div class="precios-grid">
       <div class="plan">
@@ -491,8 +581,8 @@
       </div>
     </div>
     <div style="text-align:center; margin-top:32px;">
-      <a href="https://vototech-v2.vercel.app/cotizar" class="btn btn-teal" style="margin-right:8px;">💰 Cotiza tu municipio o estado y recibe tu PDF →</a>
-      <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" target="_blank" rel="noopener" class="btn btn-primary">📅 ¿No estás seguro cuál plan? Agenda una cita →</a>
+      <a href="https://vototech-v2.vercel.app/cotizar" class="btn btn-teal" style="margin-right:8px;"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-wallet"/></svg> Cotiza tu municipio o estado y recibe tu PDF →</a>
+      <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" target="_blank" rel="noopener" class="btn btn-primary"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg> ¿No estás seguro cuál plan? Agenda una cita →</a>
     </div>
   </div>
 </section>
@@ -501,7 +591,7 @@
   <div class="wrap">
     <div class="section-head">
       <p class="eyebrow">Lo que dicen quienes lo han usado</p>
-      <h2>Campañas reales, resultados reales.</h2>
+      <h2>Comentarios de quienes lo han usado.</h2>
     </div>
     <div class="testi-grid">
       <div class="testi-card">
@@ -583,32 +673,23 @@
 
 <section id="demo">
   <div class="demo">
-    <p class="eyebrow" style="color:#8583B0;">Véalo funcionando</p>
+    <p class="eyebrow" style="color:#A9A7D6;">Véalo funcionando</p>
     <h2>Entra a la demo, sin compromiso.</h2>
-    <p>Explora el sistema con datos reales de una campaña de ejemplo — el mapa, la estructura, y más. Un clic, sin escribir nada. Algunos módulos (Finanzas, Jurídico, Día de la Elección, Marketing) se ven mejor explicados en vivo — agenda una cita y te muestro el sistema completo.</p>
-    <div style="display:flex; gap:12px; flex-wrap:wrap;">
-      <a href="https://vototech-v2.vercel.app/login?demo=1" class="btn btn-teal" target="_blank" rel="noopener">Entrar a la demo →</a>
-      <a href="https://calendar.app.google/HbzMQYyXH4THQeAL6" class="btn btn-primary" target="_blank" rel="noopener">📅 Agenda tu cita →</a>
+    <p>Un clic y estás dentro, sin escribir nada. Explora el mapa, la estructura y el CRM con datos de una campaña de ejemplo. Los módulos de Finanzas, Jurídico, Día de la Elección y Marketing se explican mejor con acompañamiento: escríbenos y te los mostramos.</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap; justify-content:center;">
+      <a href="https://vototech-v2.vercel.app/login?demo=1" class="btn btn-teal btn-lg" target="_blank" rel="noopener">Entrar a la demo con 1 clic <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
+      <a href="https://wa.me/522461217072?text=Hola%2C%20ya%20vi%20la%20demo%20de%20VotoTech%20y%20quiero%20saber%20m%C3%A1s." target="_blank" rel="noopener" class="btn btn-light btn-lg"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-message"/></svg> Hablar por WhatsApp</a>
     </div>
 
-    <div class="demo-credenciales">
-      <p class="dc-titulo">¿El botón no te dejó entrar? Usa estos 3 datos a mano:</p>
+    <details class="demo-credenciales">
+      <summary>¿El botón no te dejó entrar? Usa estos datos</summary>
       <div class="dc-grid">
-        <div class="dc-item">
-          <span class="dc-label">Subdominio de campaña</span>
-          <span class="dc-valor">demo</span>
-        </div>
-        <div class="dc-item">
-          <span class="dc-label">Usuario</span>
-          <span class="dc-valor">demo@vototech.mx</span>
-        </div>
-        <div class="dc-item">
-          <span class="dc-label">Contraseña</span>
-          <span class="dc-valor">VotoTechDemo2027</span>
-        </div>
+        <div class="dc-item"><span class="dc-label">Subdominio de campaña</span><span class="dc-valor">demo</span></div>
+        <div class="dc-item"><span class="dc-label">Usuario</span><span class="dc-valor">demo@vototech.mx</span></div>
+        <div class="dc-item"><span class="dc-label">Contraseña</span><span class="dc-valor">VotoTechDemo2027</span></div>
       </div>
-      <p class="dc-nota">Al entrar a la página, primero pide el <strong>subdominio</strong> — escribe <code>demo</code> y presiona continuar. Después te pide usuario y contraseña, los de arriba.</p>
-    </div>
+      <p class="dc-nota">Primero pide el <strong>subdominio</strong>: escribe <code>demo</code> y continúa. Después te pide usuario y contraseña.</p>
+    </details>
   </div>
 </section>
 
@@ -645,7 +726,7 @@
 
         <div class="contacto-info">
           <div class="info-card">
-            <div class="info-ic">💬</div>
+            <div class="info-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-message"/></svg></div>
             <div>
               <h3>WhatsApp directo</h3>
               <p>La forma más rápida de platicar sobre tu campaña.</p>
@@ -653,21 +734,21 @@
             </div>
           </div>
           <div class="info-card">
-            <div class="info-ic">📍</div>
+            <div class="info-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg></div>
             <div>
               <h3>Dónde operamos</h3>
               <p>Cobertura en los 32 estados de México — pídenos tu demo con el territorio de tu propio estado.</p>
             </div>
           </div>
           <div class="info-card">
-            <div class="info-ic">🔒</div>
+            <div class="info-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg></div>
             <div>
               <h3>Tus datos, aislados</h3>
               <p>Cada campaña que usa VotoTech tiene su información completamente separada de las demás — aunque compitan por el mismo puesto.</p>
             </div>
           </div>
           <div class="info-card">
-            <div class="info-ic">⚖️</div>
+            <div class="info-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-scale"/></svg></div>
             <div>
               <h3>Elecciones judiciales</h3>
               <p>También atendemos candidaturas judiciales federales y estatales — mismo sistema, mismo territorio.</p>
@@ -719,6 +800,7 @@
 </footer>
 
 <script src="/script.js" defer></script>
+<script src="/landing.js?v=1" defer></script>
 <!-- Botón flotante de WhatsApp — visible en toda la página al hacer
      scroll, para no tener que repetir el link en cada sección -->
 <a href="https://wa.me/522461217072?text=Hola%2C%20quiero%20información%20de%20VotoTech." target="_blank" rel="noopener"
