@@ -28,6 +28,16 @@ export async function asegurarTablaCotizaciones() {
     vista_en         TIMESTAMPTZ,
     creado_en        TIMESTAMPTZ DEFAULT now()
   )`);
+  // En producción la tabla de prospectos usa identificadores tipo UUID (texto largo),
+  // no números. Si "lead_id" quedó como número, se cambia a texto para que acepte ambos.
+  await query(`DO $$
+    BEGIN
+      IF (SELECT data_type FROM information_schema.columns
+          WHERE table_name='cotizaciones_publicas' AND column_name='lead_id') = 'integer' THEN
+        DROP INDEX IF EXISTS idx_cotizaciones_lead;
+        ALTER TABLE cotizaciones_publicas ALTER COLUMN lead_id TYPE TEXT USING lead_id::text;
+      END IF;
+    END $$`);
   await query('CREATE INDEX IF NOT EXISTS idx_cotizaciones_lead ON cotizaciones_publicas(lead_id)');
   lista = true;
 }

@@ -971,9 +971,9 @@ router.get('/leads-comerciales', async (req, res) => {
   await asegurarTablaCotizaciones();
   const resultado = await query(
     `SELECT l.*, e.nombre as estado_nombre,
-            (SELECT c.token FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_token,
-            (SELECT c.plan FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_plan,
-            (SELECT c.vista_en FROM cotizaciones_publicas c WHERE c.lead_id = l.id ORDER BY c.id DESC LIMIT 1) AS cotizacion_vista_en
+            (SELECT c.token FROM cotizaciones_publicas c WHERE c.lead_id::text = l.id::text ORDER BY c.id DESC LIMIT 1) AS cotizacion_token,
+            (SELECT c.plan FROM cotizaciones_publicas c WHERE c.lead_id::text = l.id::text ORDER BY c.id DESC LIMIT 1) AS cotizacion_plan,
+            (SELECT c.vista_en FROM cotizaciones_publicas c WHERE c.lead_id::text = l.id::text ORDER BY c.id DESC LIMIT 1) AS cotizacion_vista_en
      FROM leads_comerciales l
      LEFT JOIN estados e ON e.id = l.estado_id
      ORDER BY l.contactado ASC, l.creado_en DESC`
