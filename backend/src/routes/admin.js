@@ -455,26 +455,39 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
  * en resultados_historicos. Solo cantidades agregadas: nunca datos de personas.
  * Con modo=vista solo revisa y cuenta; con modo=cargar guarda.
  */
-router.post('/resultados-ine/zip', upload.single('archivo'), async (req, res) => {
+const uploadZipIne = multer({ storage: multer.memoryStorage(), limits: { fileSize: 120 * 1024 * 1024 } });
+router.post('/resultados-ine/zip', uploadZipIne.single('archivo'), async (req, res) => {
   if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ningún archivo.' });
   const cargar = req.body?.modo === 'cargar';
   let paquete;
   try { paquete = leerPaqueteIne(req.file.buffer); }
   catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
   const cacheMapas = new Map(); const nombresEstado = new Map();
+  let mapaNacional = null;
   const elecciones = [];
   for (const el of paquete.elecciones) {
-    if (!cacheMapas.has(el.estadoId)) {
-      cacheMapas.set(el.estadoId, await mapaDeSecciones(el.estadoId, false));
-      const n = await query('SELECT nombre FROM estados WHERE id=$1', [el.estadoId]);
-      nombresEstado.set(el.estadoId, n.rows[0]?.nombre || `Estado ${el.estadoId}`);
+    const esNacional = el.estadosEnArchivo > 1;
+    let mapa, etiquetaEstado, estadosConDatos = null;
+    if (esNacional) {
+      // Archivo de todo el país (presidencia): se reparte cada fila a su estado.
+      if (!mapaNacional) mapaNacional = await mapaDeSecciones(null, true);
+      mapa = mapaNacional;
+      estadosConDatos = new Set(el.filas.filter((f) => mapa.has(`${f.estado}|${f.seccion}`)).map((f) => f.estado)).size;
+      etiquetaEstado = `Nacional (${estadosConDatos} de ${el.estadosEnArchivo} estados con cartografía cargada)`;
+    } else {
+      if (!cacheMapas.has(el.estadoId)) {
+        cacheMapas.set(el.estadoId, await mapaDeSecciones(el.estadoId, false));
+        const n = await query('SELECT nombre FROM estados WHERE id=$1', [el.estadoId]);
+        nombresEstado.set(el.estadoId, n.rows[0]?.nombre || `Estado ${el.estadoId}`);
+      }
+      mapa = cacheMapas.get(el.estadoId);
+      etiquetaEstado = nombresEstado.get(el.estadoId);
     }
-    const mapa = cacheMapas.get(el.estadoId);
     const existentes = el.filas.filter((f) => mapa.has(`${f.estado}|${f.seccion}`)).length;
     let guardado = null;
     if (cargar && existentes) guardado = await guardarEleccion(el, mapa, query);
     elecciones.push({
-      tipo: el.tipo, nombre: nombreTipo(el.tipo), anio: el.anio, estado_id: el.estadoId, estado: nombresEstado.get(el.estadoId),
+      tipo: el.tipo, nombre: nombreTipo(el.tipo), anio: el.anio, estado_id: esNacional ? null : el.estadoId, estado: etiquetaEstado,
       secciones_en_archivo: el.filas.length, secciones_que_existen: existentes, filas_sin_seccion: el.errores,
       partidos: el.partidos.length, votos_no_cuadran: el.desbalance, filas_guardadas: guardado ? guardado.cargadas : null,
     });

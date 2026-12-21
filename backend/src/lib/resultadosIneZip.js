@@ -3,9 +3,9 @@
 // Salida: resultados agregados POR SECCIÓN (votos por partido). Nunca datos de personas.
 import { listarZip, leerEntrada } from './zipLector.js';
 
-const TIPOS = { AYUN: 'ayuntamiento', DIP_LOC_MR: 'dip_local', DIP_LOC_RP: 'dip_local_rp', GOB: 'gobernador' };
-const NOMBRE_TIPO = { ayuntamiento: 'Ayuntamientos', dip_local: 'Diputaciones locales (mayoría)', dip_local_rp: 'Diputaciones locales (rep. proporcional)', gobernador: 'Gubernatura' };
-const RE_SEC = /^(\d{4})_SEE_(AYUN|DIP_LOC_MR|DIP_LOC_RP|GOB)_([A-Z]+)_SEC\.(csv|xlsx)$/i;
+const TIPOS = { AYUN: 'ayuntamiento', DIP_LOC_MR: 'dip_local', DIP_LOC_RP: 'dip_local_rp', GOB: 'gobernador', PRE: 'presidencial', DIP_FED_MR: 'dip_federal', SEN_FED_MR: 'senador' };
+const NOMBRE_TIPO = { presidencial: 'Presidencia de la República', dip_federal: 'Diputaciones federales (mayoría)', senador: 'Senadurías (mayoría)', ayuntamiento: 'Ayuntamientos', dip_local: 'Diputaciones locales (mayoría)', dip_local_rp: 'Diputaciones locales (rep. proporcional)', gobernador: 'Gubernatura' };
+const RE_SEC = /^(\d{4})_SEE_(AYUN|DIP_LOC_MR|DIP_LOC_RP|GOB|PRE|DIP_FED_MR|SEN_FED_MR)_([A-Z]+)_SEC\.(csv|xlsx)$/i;
 
 export function nombreTipo(t) { return NOMBRE_TIPO[t] || t; }
 
@@ -29,13 +29,15 @@ export function leerCsvSeccion(texto) {
   if (lineas.length < 2) return { filas: [], partidos: [], errores: 0, avisos: ['El archivo está vacío.'] };
   const enc = partirCsv(lineas[0]).map((h) => h.trim().toUpperCase());
   const iSec = enc.indexOf('SECCION'), iEst = enc.indexOf('ID_ESTADO'), iVal = enc.indexOf('NUM_VOTOS_VALIDOS');
+  // En las bases federales no existe NUM_VOTOS_VALIDOS: las columnas de partidos terminan en NUM_VOTOS_CAN_NREG.
+  const iFin = iVal >= 0 ? iVal : enc.indexOf('NUM_VOTOS_CAN_NREG');
   const iTot = enc.indexOf('TOTAL_VOTOS'), iLn = enc.indexOf('LISTA_NOMINAL'), iCas = enc.indexOf('CASILLAS');
   const iAct = enc.indexOf('ACTAS_CASILLA-MEC');
-  if (iSec < 0 || iEst < 0 || iVal < 0) return { filas: [], partidos: [], errores: 0, avisos: ['No tiene las columnas SECCION, ID_ESTADO y NUM_VOTOS_VALIDOS.'] };
+  if (iSec < 0 || iEst < 0 || iFin < 0) return { filas: [], partidos: [], errores: 0, avisos: ['No tiene las columnas SECCION, ID_ESTADO y el cierre de votos (NUM_VOTOS_VALIDOS o NUM_VOTOS_CAN_NREG).'] };
   const inicio = Math.max(iCas, iAct) + 1;
-  if (inicio <= 0 || inicio >= iVal) return { filas: [], partidos: [], errores: 0, avisos: ['No se encontraron columnas de partidos.'] };
+  if (inicio <= 0 || inicio >= iFin) return { filas: [], partidos: [], errores: 0, avisos: ['No se encontraron columnas de partidos.'] };
   const cols = [];
-  for (let c = inicio; c < iVal; c++) cols.push({ idx: c, partido: nombrePartido(enc[c]) });
+  for (let c = inicio; c < iFin; c++) cols.push({ idx: c, partido: nombrePartido(enc[c]) });
   const filas = []; let errores = 0, desbalance = 0;
   for (const l of lineas.slice(1)) {
     const v = partirCsv(l);
@@ -46,8 +48,8 @@ export function leerCsvSeccion(texto) {
       const n = ent(v[c.idx]); if (n === null || !c.partido) continue;
       suma += n; votos.set(c.partido, (votos.get(c.partido) || 0) + n);
     }
-    const validos = ent(v[iVal]);
-    if (validos !== null && suma !== validos) desbalance++;
+    const validos = iVal >= 0 ? ent(v[iVal]) : null;
+    if (iVal >= 0 && validos !== null && suma !== validos) desbalance++;
     filas.push({ estado, seccion, votos, ln: iLn >= 0 ? ent(v[iLn]) : null, total: iTot >= 0 ? ent(v[iTot]) : null, casillas: iCas >= 0 ? ent(v[iCas]) : null });
   }
   return { filas, partidos: [...new Set(cols.map((c) => c.partido))], errores, desbalance, avisos: [] };
@@ -77,7 +79,7 @@ export function leerPaqueteIne(buffer) {
   }
   const usados = new Set(candidatos.map((x) => x.e.nombre));
   for (const e of entradas) if (!usados.has(e.nombre)) ignorados.push(e.nombre.split('/').pop());
-  if (!elecciones.length && !avisos.length) avisos.push('No se reconoció ninguna elección local (archivos *_SEC.csv). Este ZIP puede ser de otro tipo (federal, judicial); envíame una muestra para agregar ese formato.');
+  if (!elecciones.length && !avisos.length) avisos.push('No se reconoció ninguna elección de las que sé leer (archivos *_SEC.csv de ayuntamientos, diputaciones, gubernatura, presidencia o senadurías). Este ZIP puede ser de otro tipo (federal, judicial); envíame una muestra para agregar ese formato.');
   return { elecciones, avisos, ignorados: ignorados.length, ejemplosIgnorados: ignorados.slice(0, 5) };
 }
 
@@ -98,8 +100,8 @@ export async function guardarEleccion(el, mapaSecciones, consultar) {
     }
   }
   let cargadas = 0;
-  for (let k = 0; k < sid.length; k += 1000) {
-    const s = (a) => a.slice(k, k + 1000);
+  for (let k = 0; k < sid.length; k += 5000) {
+    const s = (a) => a.slice(k, k + 5000);
     await consultar(
       `INSERT INTO resultados_historicos (seccion_id, tipo_eleccion, anio, partido, votos, lista_nominal, total_votos, casillas)
        SELECT a, $1::varchar, $2::smallint, b, c, d, e, f FROM unnest($3::int[], $4::text[], $5::int[], $6::int[], $7::int[], $8::int[]) AS t(a,b,c,d,e,f)

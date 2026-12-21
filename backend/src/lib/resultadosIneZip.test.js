@@ -87,3 +87,22 @@ test('Guardar: solo secciones que existen, sin ceros, y cuenta las que faltan', 
   assert.deepEqual(llamadas[0][3], ['pan', 'pri', 'morena', 'pan_pri']);
   assert.deepEqual(llamadas[0][4], [100, 20, 50, 5]);
 });
+
+test('Federal nacional: sin votos válidos, varios estados y reconoce presidencia', () => {
+  const csv = [
+    'CIRCUNSCRIPCION,ID_ESTADO,NOMBRE_ESTADO,ID_DISTRITO,CABECERA_DISTRITAL,ID_MUNICIPIO,MUNICIPIO,SECCION,CASILLAS,PAN,PRI,MORENA,PT_MORENA_ES,CAND_IND1,NUM_VOTOS_CAN_NREG,NUM_VOTOS_NULOS,TOTAL_VOTOS,LISTA_NOMINAL',
+    '2,1,AGUASCALIENTES,0,EXT,0,EXT,0,,5,1,9,2,0,0,1,18,40',
+    '2,1,AGUASCALIENTES,1,JM,2,ASIENTOS,338,3,216,107,448,11,,0,33,815,1759',
+    '4,29,TLAXCALA,1,X,1,Y,10,2,100,50,80,7,3,0,2,242,500',
+  ].join('\n');
+  const r = leerPaqueteIne(hacerZip({ 'PRESIDENCIA_2018/2018_SEE_PRE_NAL_SEC.csv': csv }));
+  const e = r.elecciones[0];
+  assert.equal(e.tipo, 'presidencial'); assert.equal(e.anio, 2018);
+  assert.equal(e.estadosEnArchivo, 2); assert.equal(e.filas.length, 2); assert.equal(e.errores, 1);
+  assert.deepEqual(e.partidos, ['pan', 'pri', 'morena', 'pt_morena_es', 'cand_ind1']);
+  assert.equal(e.filas[0].votos.get('morena'), 448);
+  for (const [clave, tipo] of [['DIP_FED_MR', 'dip_federal'], ['SEN_FED_MR', 'senador']]) {
+    const p = leerPaqueteIne(hacerZip({ [`x/2024_SEE_${clave}_NAL_SEC.csv`]: csv }));
+    assert.equal(p.elecciones[0].tipo, tipo);
+  }
+});
