@@ -107,12 +107,18 @@ router.post('/subir', upload.single('foto'), async (req, res) => {
  * Lista las fotos de un registro específico.
  */
 router.get('/:contexto/:referenciaId', async (req, res) => {
+  // 🔒 Promotores, representantes y voluntarios solo ven las fotos que ELLOS
+  // subieron; coordinación y mando ven todas las de su campaña.
+  const soloPropias = soloVeLoPropio(req.usuario);
   const resultado = await query(
     `SELECT f.*, u.nombre as subido_por_nombre FROM fotos f
      JOIN usuarios u ON u.id = f.subido_por
      WHERE f.campana_id=$1 AND f.contexto=$2 AND f.referencia_id=$3
+       ${soloPropias ? 'AND f.subido_por=$4' : ''}
      ORDER BY f.creado_en`,
-    [req.usuario.campana_id, req.params.contexto, req.params.referenciaId]
+    soloPropias
+      ? [req.usuario.campana_id, req.params.contexto, req.params.referenciaId, req.usuario.sub]
+      : [req.usuario.campana_id, req.params.contexto, req.params.referenciaId]
   );
   res.json({ ok: true, data: resultado.rows });
 });

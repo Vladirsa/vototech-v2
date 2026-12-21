@@ -771,7 +771,7 @@ router.get('/municipio/:claveIne', async (req, res) => {
     // 🆕 El mapa puede pedir otra elección (ej. Gobernador 2023) con ?tipo=; si no, la de la campaña.
     const tipoVer = /^[a-z_]{2,30}$/.test(String(req.query.tipo || '')) ? String(req.query.tipo) : campana.tipo_eleccion;
 
-    const municipioRes = await query(`SELECT nombre FROM municipios WHERE estado_id=${req.usuario.estado_id} AND clave_ine=$1`, [claveIne]);
+    const municipioRes = await query(`SELECT nombre FROM municipios WHERE estado_id=$2 AND clave_ine=$1`, [claveIne, req.usuario.estado_id]);
     if (!municipioRes.rows[0]) return res.status(404).json({ ok: false, error: 'Municipio no encontrado' });
 
     const secciones = await query(

@@ -5,6 +5,7 @@ import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, Width
 import { query } from '../db/pool.js';
 import { nombreDelEstado } from '../lib/geoUtils.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
+import { registrarAuditoria } from '../lib/auditoria.js';
 // 🔒 Además del rol, se revisa el módulo: un Coord. General cuyo puesto
 // es solo "Finanzas" ya no puede bajar el padrón de promovidos, etc.
 import { requiereModulo, modulosBaseDe, TODOS_LOS_MODULOS } from '../middleware/permisos.js';
@@ -18,6 +19,21 @@ function soloAccesoTotal(req, res, next) {
 
 const router = Router();
 router.use(requiereAuth);
+
+// 🔒 Toda descarga exitosa queda en la bitácora (quién, qué archivo, cuándo,
+// desde qué IP). Es la señal más clara de que alguien se está llevando la
+// estructura o el padrón de promovidos.
+router.use((req, res, next) => {
+  res.on('finish', () => {
+    if (res.statusCode >= 400) return;
+    registrarAuditoria({
+      campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,
+      accion: 'exportar', tabla: `exportar${req.path}`.slice(0, 50), registroId: null,
+      detalle: { rol: req.usuario.rol }, ip: req.ip,
+    });
+  });
+  next();
+});
 
 const ROLES_EXPORT = ['candidato', 'jefe_campana', 'coord_general'];
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
+import { registrarAuditoria } from '../lib/auditoria.js';
 import { listarRespaldos, generarLinkDescarga, ejecutarRestauracion } from '../lib/respaldoAutomatico.js';
 
 const router = Router();
@@ -29,6 +30,10 @@ router.get('/descargar/:archivo', async (req, res) => {
   }
   try {
     const url = await generarLinkDescarga(req.usuario.campana_id, req.params.archivo);
+    registrarAuditoria({
+      campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,
+      accion: 'descargar', tabla: 'respaldos', registroId: req.params.archivo, ip: req.ip,
+    });
     res.json({ ok: true, url });
   } catch (e) {
     console.error('Respaldo (descarga):', e);
