@@ -54,6 +54,7 @@ import juridicoRoutes from './routes/juridico.js';
 import chatRoutes from './routes/chat.js';
 import pushRoutes, { enviarPush } from './routes/push.js';
 import { respaldarTodasLasCampanas } from './lib/respaldoAutomatico.js';
+import { revisarAlertasSeguridad } from './lib/alertasSeguridad.js';
 import inteligenciaRoutes from './routes/inteligencia.js';
 import documentosRoutes from './routes/documentos.js';
 import adminRoutes from './routes/admin.js';
@@ -668,6 +669,12 @@ httpServer.listen(PORT, async () => {
   };
   revisarVencimientos();
   setInterval(revisarVencimientos, 24 * 60 * 60 * 1000);
+
+  // 🔒 Alertas de seguridad: cada 5 minutos revisa las bitácoras y avisa si algo es raro.
+  setTimeout(() => {
+    revisarAlertasSeguridad();
+    setInterval(revisarAlertasSeguridad, 5 * 60 * 1000);
+  }, 2 * 60 * 1000);
 
   setTimeout(() => {
     respaldarTodasLasCampanas();
