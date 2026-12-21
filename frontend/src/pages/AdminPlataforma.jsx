@@ -136,6 +136,10 @@ export default function AdminPlataforma() {
   };
 
   const [creandoDemo, setCreandoDemo] = useState(false);
+  // Carga de cartografía de varios estados a la vez (secciones_NN.geojson)
+  const [archivosCarto, setArchivosCarto] = useState([]);
+  const [informeCarto, setInformeCarto] = useState([]);
+  const [subiendoCartoVarios, setSubiendoCartoVarios] = useState(false);
   // Importador de ZIP del INE (resultados locales por sección)
   const [zipsIne, setZipsIne] = useState([]);
   const [informeZips, setInformeZips] = useState([]);
@@ -446,6 +450,38 @@ export default function AdminPlataforma() {
     setSubiendoResultados(false);
   };
 
+  // Cartografía de varios estados: el número del estado sale del nombre (secciones_29.geojson = Tlaxcala).
+  // Se suben de uno en uno; volver a subir un estado es seguro (actualiza, no duplica).
+  const subirCartografiaVarios = async () => {
+    if (!archivosCarto.length) return;
+    setSubiendoCartoVarios(true);
+    const salida = archivosCarto.map((f) => ({ archivo: f.name, estado: 'pendiente' }));
+    setInformeCarto([...salida]);
+    for (let i = 0; i < archivosCarto.length; i++) {
+      const f = archivosCarto[i];
+      const m = /(\d{1,2})\.(geo)?json$/i.exec(f.name);
+      const estadoNum = m ? parseInt(m[1], 10) : 0;
+      if (!estadoNum || estadoNum < 1 || estadoNum > 32) {
+        salida[i] = { archivo: f.name, estado: 'error', texto: 'No pude saber el estado por el nombre. Debe terminar en el número del estado, por ejemplo secciones_29.geojson.' };
+        setInformeCarto([...salida]); continue;
+      }
+      salida[i] = { archivo: f.name, estado: 'subiendo', texto: `Estado ${estadoNum}: subiendo...` };
+      setInformeCarto([...salida]);
+      const fd = new FormData();
+      fd.append('geojson', f);
+      fd.append('estado_id', estadoNum);
+      try {
+        const { data } = await axios.post(`${API_URL}/admin/importar-cartografia-estado`, fd, { headers: { ...headers, 'Content-Type': 'multipart/form-data' }, timeout: 600000 });
+        salida[i] = { archivo: f.name, estado: 'ok', texto: data.mensaje };
+      } catch (e) {
+        const d = e.response?.data;
+        salida[i] = { archivo: f.name, estado: 'error', texto: (d?.error || e.message) + (d?.sugerencia ? ' ' + d.sugerencia : '') };
+      }
+      setInformeCarto([...salida]);
+    }
+    setSubiendoCartoVarios(false);
+  };
+
   // Importador de ZIP del INE: sube uno por uno; "vista" solo revisa, "cargar" guarda
   const procesarZips = async (modo) => {
     if (!zipsIne.length) return;
@@ -681,6 +717,31 @@ export default function AdminPlataforma() {
             {subiendoCartografia ? '⏳ Procesando... puede tardar un momento' : 'Cargar cartografía'}
           </button>
           {mensajeCartografia && <p className="text-[10px] text-slate-300 bg-slate-800/60 rounded-lg p-2 whitespace-pre-wrap">{mensajeCartografia}</p>}
+        </div>
+
+        {/* ── Cartografía de varios estados a la vez ── */}
+        <div className="bg-slate-900/60 border border-cyan-500/30 rounded-xl p-4 space-y-3">
+          <div>
+            <h3 className="text-sm font-bold text-white mb-1">🗺️ Cargar varios estados a la vez</h3>
+            <p className="text-[10px] text-slate-500">Elige todos los archivos <code className="text-cyan-300">secciones_NN.geojson</code> que quieras (puedes seleccionar los 32 juntos). El estado se detecta por el número del nombre del archivo. Se suben uno tras otro; si alguno falla, vuelve a subir solo ese: es seguro repetir.</p>
+          </div>
+          <input type="file" accept=".geojson,.json" multiple
+            onChange={(e) => { setArchivosCarto([...e.target.files].sort((x, y) => x.name.localeCompare(y.name))); setInformeCarto([]); }}
+            className="w-full text-[10px] text-slate-300" />
+          {archivosCarto.length > 0 && <p className="text-[10px] text-slate-400">{archivosCarto.length} archivo(s) elegido(s)</p>}
+          <button onClick={subirCartografiaVarios} disabled={!archivosCarto.length || subiendoCartoVarios}
+            className="w-full py-2.5 rounded-lg bg-cyan-600 text-white text-xs font-bold disabled:opacity-40">
+            {subiendoCartoVarios ? '⏳ Subiendo... no cierres esta pantalla' : 'Cargar todos los estados elegidos'}
+          </button>
+          {informeCarto.length > 0 && (
+            <div className="space-y-1">
+              {informeCarto.map((r, i) => (
+                <p key={i} className={`text-[10px] rounded-lg p-2 bg-slate-800/60 ${r.estado === 'ok' ? 'text-emerald-300' : r.estado === 'error' ? 'text-red-300' : 'text-slate-300'}`}>
+                  <span className="font-bold text-white">{r.archivo}</span> — {r.estado === 'pendiente' ? 'en espera' : r.texto}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── CARGA DE DATOS POR ESTADO — resultados y afiliados vía CSV ── */}
