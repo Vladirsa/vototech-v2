@@ -227,10 +227,46 @@
     }, 120);
   }
 
+
+  // Pestaña "Mapa seccional" del producto: secciones reales; el estado de cada una es de ejemplo
+  function miniMapaSeccional() {
+    var svg = $('mini-heat'); if (!svg) return;
+    var ficha = $('mini-ficha'), ALTO = 372, ANCHO = 580, PD = 10;
+    var EST = { crit: ['Crítica', '#EF4444'], disp: ['En disputa', '#F59E0B'], cons: ['Consolidar', '#10B981'] };
+    function estado(n) { var r = (Math.imul(n, 2654435761) >>> 0) % 100; return r < 30 ? 'crit' : r < 70 ? 'disp' : 'cons'; }
+    function anillos(g) { var p = !g ? [] : g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [], r = []; p.forEach(function (x) { x.forEach(function (a) { r.push(a); }); }); return r; }
+    function respaldo() { construirMapa(svg, { semilla: 23, interactivo: false }); }
+    pedir('/api/publico/territorio/municipios?estado_id=29').then(function (l) {
+      var m = l.filter(function (x) { return x.secciones > 0; }).sort(function (a, b) { return b.lista_nominal - a.lista_nominal; })[0];
+      if (!m) throw new Error('sin datos');
+      return pedir('/api/publico/territorio/mapa?municipio_id=' + m.id);
+    }).then(function (d) {
+      var S = d.secciones.filter(function (x) { return x.g; }); if (!S.length) throw new Error('sin mapa');
+      var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      S.forEach(function (q) { anillos(q.g).forEach(function (a) { a.forEach(function (c) { if (c[0] < x0) x0 = c[0]; if (c[0] > x1) x1 = c[0]; if (c[1] < y0) y0 = c[1]; if (c[1] > y1) y1 = c[1]; }); }); });
+      var k = Math.cos((y0 + y1) / 2 * Math.PI / 180), dx = (x1 - x0) * k || 1e-6, dy = (y1 - y0) || 1e-6, e = Math.min((ANCHO - 2 * PD) / dx, (ALTO - 2 * PD) / dy);
+      var ox = (ANCHO - dx * e) / 2, oy = (ALTO - dy * e) / 2, cuenta = { crit: 0, disp: 0, cons: 0 };
+      vaciar(svg);
+      S.forEach(function (q) {
+        var t = estado(q.numero); cuenta[t]++;
+        var dd = anillos(q.g).map(function (a) { var o = ''; a.forEach(function (c, i) { o += (i ? 'L' : 'M') + (ox + (c[0] - x0) * k * e).toFixed(1) + ' ' + (oy + (y1 - c[1]) * e).toFixed(1); }); return o + 'Z'; }).join('');
+        var p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('d', dd); p.setAttribute('fill', EST[t][1]); p.setAttribute('fill-opacity', '.85'); p.setAttribute('class', 'mr-sec'); p.setAttribute('fill-rule', 'evenodd');
+        p.setAttribute('role', 'img'); p.setAttribute('aria-label', 'Sección ' + q.numero + ', ' + EST[t][0]);
+        function ver() { ficha.textContent = 'Sección ' + q.numero + ' · ' + fmt(q.ln) + ' electores · Distrito federal ' + (q.df || 's/d') + ' · Estado de ejemplo: ' + EST[t][0]; }
+        p.addEventListener('mouseenter', ver); p.addEventListener('click', ver);
+        svg.appendChild(p);
+      });
+      var c = document.querySelectorAll('#pan-mapa .mock-num');
+      if (c.length >= 3) { c[0].textContent = cuenta.crit; c[1].textContent = cuenta.disp; c[2].textContent = cuenta.cons; }
+      var al = document.querySelector('#pan-mapa .mock-alert'); if (al) { vaciar(al); al.appendChild(document.createTextNode(d.municipio.nombre + ': ' + (cuenta.disp + cuenta.cons) + ' de ' + S.length + ' secciones con estructura asignada (ejemplo)')); }
+    }).catch(respaldo);
+  }
+
   function showcase() {
     var tabs = Array.prototype.slice.call(document.querySelectorAll('.sc-tab'));
     if (!tabs.length) return;
-    var mini = $('mini-heat'); if (mini) construirMapa(mini, { semilla: 23, interactivo: false });
+    miniMapaSeccional();
 
     function ir(v, foco) {
       tabs.forEach(function (t) {
