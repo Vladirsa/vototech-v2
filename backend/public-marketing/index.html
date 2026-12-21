@@ -93,7 +93,7 @@
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
 <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
 <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5M2 17.5 12 22l10-4.5"/></symbol>
-</defs></svg>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol></defs></svg>
 
 <div class="topbanner" id="topbanner" role="region" aria-label="Aviso">
   <div class="tb-in">
@@ -137,13 +137,20 @@
       <a class="hero-wa hero-mapa" href="#mapa-real"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg> Ver el mapa de mi municipio</a>
       <p class="hero-note">Ayuntamientos · Diputaciones · Gubernatura · Elección judicial</p>
     </div>
-    <div class="secmap" id="secmap" aria-label="Ejemplo ilustrativo de mapa por secciones">
-      <div class="secmap-head"><span class="secmap-tag">Ejemplo ilustrativo · datos simulados</span><span class="secmap-live"><i></i> Actualizándose</span></div>
-      <svg id="secmap-svg" viewBox="0 0 580 372" role="group" aria-label="Secciones electorales de ejemplo"></svg>
-      <div class="secmap-legend">
-        <span><i class="lg crit"></i>Críticas</span><span><i class="lg disp"></i>En disputa</span><span><i class="lg cons"></i>Consolidar</span>
+    <div class="secmap hm" id="secmap" aria-label="Mapa electoral con datos reales">
+      <div class="secmap-head"><span class="secmap-tag">Datos reales del sistema</span><a class="hm-otro" href="#mapa-real">Elegir otro municipio →</a></div>
+      <div class="mr-mapwrap" id="hm-mapwrap">
+        <svg id="hm-svg" viewBox="0 0 640 460" role="group" aria-label="Mapa de secciones electorales"></svg>
+        <div class="mr-zoom" role="group" aria-label="Acercar o alejar">
+          <button type="button" id="hm-zin" aria-label="Acercar">+</button>
+          <button type="button" id="hm-zout" aria-label="Alejar">&minus;</button>
+          <button type="button" id="hm-zrst" aria-label="Restablecer vista"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg></button>
+        </div>
+        <div class="mr-msg" id="hm-msg" role="status" aria-live="polite"></div>
       </div>
-      <div class="secmap-info" id="secmap-info" aria-live="polite"></div>
+      <div class="mr-leyenda" id="hm-leyenda"></div>
+      <div class="mr-info hm-info" id="hm-info" aria-live="polite"></div>
+      <div hidden><select id="hm-estado"></select><select id="hm-muni"></select><input id="hm-buscar"><div id="hm-kpis"></div><div id="hm-prio"></div><input id="hm-n" type="range"><b id="hm-n-val"></b><p id="hm-prio-txt"></p></div>
     </div>
   </div>
   <div class="proof-bar">
@@ -170,7 +177,7 @@
         <label for="mr-buscar">Buscar sección por número</label>
         <input id="mr-buscar" type="search" inputmode="numeric" placeholder="Ej. 1250" autocomplete="off">
         <p class="mr-lab" id="mr-modo-lab">Colorear por</p>
-        <div class="mr-modo" role="group" aria-labelledby="mr-modo-lab">
+        <div class="mr-modo" id="mr-modo" role="group" aria-labelledby="mr-modo-lab">
           <button type="button" class="on" data-modo="ln">Electores</button>
           <button type="button" data-modo="dist">Distrito</button>
           <button type="button" data-modo="prio">Prioridad</button>
@@ -453,7 +460,16 @@
       </article>
       <article class="bt bt-sm rv">
         <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg></span><div><h3>Evidencia con hora y lugar</h3></div></div>
-        <div class="bt-foto"><svg viewBox="0 0 160 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="160" height="96" rx="8" fill="#26254F"/><path d="M0 70 40 46l30 20 28-30 62 40v20H0z" fill="#1F6A7A"/><circle cx="118" cy="26" r="9" fill="#F59E0B"/></svg><span class="bt-sello">12:41 · Sección 1250</span></div>
+        <div class="bt-ev">
+          <div class="bt-ev-fotos" aria-hidden="true"><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg></span><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg></span><span><svg class="i" aria-hidden="true" focusable="false"><use href="#i-camera"/></svg></span></div>
+          <dl class="bt-ev-datos">
+            <div><dt>Hora</dt><dd>12:41</dd></div>
+            <div><dt>Sección</dt><dd>1250</dd></div>
+            <div><dt>Quién la subió</dt><dd>Brigada 3</dd></div>
+            <div><dt>Lugar</dt><dd>GPS registrado</dd></div>
+            <div><dt>Actividad</dt><dd>Casa por casa</dd></div>
+          </dl>
+        </div>
         <p class="bt-peq">Cada foto queda con fecha, hora y sección de quien la sube.</p>
       </article>
       <article class="bt bt-sm rv">

@@ -323,10 +323,10 @@
   function el(tag, attrs, txt) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (txt != null) e.textContent = txt; return e; }
   function vaciar(n) { while (n.firstChild) n.removeChild(n.firstChild); }
 
-  function mapaReal() {
-    var svg = $('mr-svg'); if (!svg) return;
-    var selE = $('mr-estado'), selM = $('mr-muni'), inpB = $('mr-buscar'), msg = $('mr-msg');
-    var kpis = $('mr-kpis'), info = $('mr-info'), ley = $('mr-leyenda'), prio = $('mr-prio'), rng = $('mr-n');
+  function mapaReal(P) {
+    var svg = $(P + 'svg'); if (!svg) return;
+    var selE = $(P + 'estado'), selM = $(P + 'muni'), inpB = $(P + 'buscar'), msg = $(P + 'msg');
+    var kpis = $(P + 'kpis'), info = $(P + 'info'), ley = $(P + 'leyenda'), prio = $(P + 'prio'), rng = $(P + 'n');
     var modo = 'ln', datos = null, nodos = {}, fijada = null, vb = { x: 0, y: 0, w: W, h: H }, ficha = 0;
 
     ESTADOS.forEach(function (n, i) { selE.appendChild(el('option', { value: i + 1 }, n)); });
@@ -469,8 +469,8 @@
 
     function textoPrio() {
       var n = +rng.value, ac = 0; datos.orden.slice(0, n).forEach(function (s) { ac += s.ln; });
-      $('mr-n-val').textContent = n + ' de ' + datos.orden.length;
-      $('mr-prio-txt').textContent = 'Esas ' + n + ' secciones reúnen ' + fmt(ac) + ' electores (' + (ac / datos.lista_nominal * 100).toFixed(1).replace('.0', '') + '% de la lista nominal del municipio).';
+      $(P + 'n-val').textContent = n + ' de ' + datos.orden.length;
+      $(P + 'prio-txt').textContent = 'Esas ' + n + ' secciones reúnen ' + fmt(ac) + ' electores (' + (ac / datos.lista_nominal * 100).toFixed(1).replace('.0', '') + '% de la lista nominal del municipio).';
     }
 
     function pintarKpis() {
@@ -489,10 +489,22 @@
     }
     function infoSec(s) {
       vaciar(info);
-      var t = el('p', { 'class': 'mr-info-t' }); t.appendChild(el('b', {}, 'Sección ' + s.numero));
-      t.appendChild(document.createTextNode(' · ' + fmt(s.ln) + ' electores (' + s.pct.toFixed(1).replace('.0', '') + '% del municipio)')); info.appendChild(t);
-      var d = []; if (s.df) d.push('Distrito federal ' + s.df); if (s.dl) d.push('Distrito local ' + s.dl); d.push('Lugar ' + s.rango + ' de ' + datos.secciones.length + ' por tamaño');
-      info.appendChild(el('p', { 'class': 'mr-info-s' }, d.join(' · ')));
+      var t = el('p', { 'class': 'mr-info-t' }); t.appendChild(el('b', {}, 'Ficha técnica · Sección ' + s.numero));
+      t.appendChild(document.createTextNode(' · ' + datos.municipio.nombre + ', ' + datos.municipio.estado)); info.appendChild(t);
+      var n = datos.secciones.length, tam = s.rango <= n / 3 ? 'Grande' : s.rango <= 2 * n / 3 ? 'Mediana' : 'Pequeña';
+      var filas = [
+        ['Lista nominal', fmt(s.ln) + ' electores'],
+        ['Peso en el municipio', s.pct.toFixed(1).replace('.0', '') + '%'],
+        ['Distrito federal', s.df ? String(s.df) : 'Sin dato'],
+        ['Distrito local', s.dl ? String(s.dl) : 'Sin dato'],
+        ['Lugar por tamaño', s.rango + ' de ' + n + ' (' + tam + ')'],
+        ['Casillas estimadas', String(Math.max(1, Math.ceil(s.ln / 750))) + ' (1 por cada 750 electores)'],
+        ['Entre las que suman la mitad', s.rango <= datos.mitad ? 'Sí' : 'No']
+      ];
+      var dl = el('dl', { 'class': 'mr-ficha' });
+      filas.forEach(function (f) { var d = el('div'); d.appendChild(el('dt', {}, f[0])); d.appendChild(el('dd', {}, f[1])); dl.appendChild(d); });
+      info.appendChild(dl);
+      info.appendChild(el('p', { 'class': 'mr-info-s' }, 'Lista nominal: total de la sección. Casillas: estimación por la regla de 750 electores; el número oficial lo define el INE.'));
       info.appendChild(ctaWa());
     }
     function ctaWa() {
@@ -508,9 +520,9 @@
       vb = { x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh }; limitar(); aplicarVista();
     }
     function limitar() { vb.x = Math.max(0, Math.min(W - vb.w, vb.x)); vb.y = Math.max(0, Math.min(H - vb.h, vb.y)); }
-    $('mr-zin').addEventListener('click', function () { zoom(1.6); });
-    $('mr-zout').addEventListener('click', function () { zoom(1 / 1.6); });
-    $('mr-zrst').addEventListener('click', function () { vb = { x: 0, y: 0, w: W, h: H }; aplicarVista(); });
+    $(P + 'zin').addEventListener('click', function () { zoom(1.6); });
+    $(P + 'zout').addEventListener('click', function () { zoom(1 / 1.6); });
+    $(P + 'zrst').addEventListener('click', function () { vb = { x: 0, y: 0, w: W, h: H }; aplicarVista(); });
     svg.addEventListener('pointerdown', function (e) { ini = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y }; arrastro = false; });
     window.addEventListener('pointermove', function (e) {
       if (!ini) return; var r = svg.getBoundingClientRect(), dx = e.clientX - ini.x, dy = e.clientY - ini.y;
@@ -522,10 +534,10 @@
     selE.addEventListener('change', cargarEstado);
     selM.addEventListener('change', cargarMuni);
     rng.addEventListener('input', function () { if (datos) { pintar(); } });
-    Array.prototype.forEach.call(document.querySelectorAll('.mr-modo button'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('#' + P + 'modo button'), function (b) {
       b.addEventListener('click', function () {
         modo = b.getAttribute('data-modo');
-        Array.prototype.forEach.call(document.querySelectorAll('.mr-modo button'), function (x) { x.classList.toggle('on', x === b); });
+        Array.prototype.forEach.call(document.querySelectorAll('#' + P + 'modo button'), function (x) { x.classList.toggle('on', x === b); });
         if (datos) pintar();
       });
     });
@@ -597,6 +609,6 @@
     ver();
   }
 
-  function iniciar() { efectosGenerales(); mapaHero(); selectorEstados(); showcase(); cotizadorRapido(); mapaReal(); bentoCasillas(); bentoConfirmacion(); bentoSemaforo(); }
+  function iniciar() { efectosGenerales(); selectorEstados(); showcase(); cotizadorRapido(); mapaReal('hm-'); mapaReal('mr-'); bentoCasillas(); bentoConfirmacion(); bentoSemaforo(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

@@ -598,3 +598,26 @@ section[id]{scroll-margin-top:84px;}
 
 @media(max-width:620px){ .mr-mapwrap{aspect-ratio:1/0.95;} }
 @media(max-width:600px){ .navcta .btn-teal{display:none;} }
+
+/* Hero con mapa real y ficha técnica */
+.hm .mr-mapwrap{aspect-ratio:640/430;}
+.hm-otro{font-size:12.5px; color:var(--teal); font-weight:600; white-space:nowrap;} .hm-otro:hover{text-decoration:underline;}
+.hm .secmap-head{align-items:center; gap:10px;}
+.hm-info{margin-top:10px; padding:12px 14px; min-height:0;}
+.mr-ficha{flex:1 1 100%; display:grid; grid-template-columns:1fr 1fr; gap:8px 16px; margin:6px 0 2px; order:2;}
+.mr-ficha div{border-top:1px solid rgba(255,255,255,.14); padding-top:6px;}
+.mr-ficha dt{font-size:11.5px; color:#C9C9E6; text-transform:uppercase; letter-spacing:.05em;}
+.mr-ficha dd{font-size:14.5px; color:#fff; font-weight:600; margin-top:1px;}
+.mr-info-s{order:3;} .mr-wa{order:4;}
+.hm-info .mr-wa{font-size:12.5px; padding:7px 12px;}
+.bt-ev{display:flex; flex-direction:column; gap:12px;}
+.bt-ev-fotos{display:flex; gap:8px;}
+.bt-ev-fotos span{flex:1; height:62px; border-radius:10px; background:linear-gradient(135deg,#26254F,#1F6A7A); display:flex; align-items:center; justify-content:center;}
+.bt-ev-fotos .i{width:26px; height:26px; stroke:#7CF5E0;}
+.bt-ev-datos{display:grid; grid-template-columns:1fr 1fr; gap:8px 14px;}
+.bt-ev-datos div{border-top:1px solid var(--line); padding-top:6px;}
+.bt-ev-datos dt{font-size:11.5px; color:var(--ink-soft); text-transform:uppercase; letter-spacing:.05em;}
+.bt-ev-datos dd{font-size:14px; font-weight:600; color:var(--navy);}
+@media(max-width:620px){ .mr-ficha{grid-template-columns:1fr 1fr;} }
+
+.mr-mapwrap > svg{width:100%; height:100%; display:block; cursor:grab; touch-action:pan-y;} .mr-mapwrap > svg:active{cursor:grabbing;}
