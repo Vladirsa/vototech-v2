@@ -12,6 +12,7 @@ import { crearDemo } from '../../seed-demo.js';
 import { repararListaNominal, cargarResultadosHistoricosGenerico } from '../../seed.js';
 import { importarCallesInegi } from '../../import-calles-inegi.js';
 import { asegurarTablaCasillasIne, filasDeTabla, validarContraEstado, guardarListado, resumenListado, iniciarGeocodificacion, estadoDelProceso } from '../lib/casillasIne.js';
+import { leerPaqueteIne, guardarEleccion, nombreTipo } from '../lib/resultadosIneZip.js';
 import { listarRespaldos, generarLinkDescarga, ejecutarRestauracion } from '../lib/respaldoAutomatico.js';
 
 // 40 MB: alcanza para archivos NACIONALES (las 32 entidades en un solo CSV).
@@ -445,6 +446,40 @@ router.post('/subir-resultados-historicos', upload.single('archivo'), async (req
     ok: true,
     mensaje: `✅ ${cargadas} filas cargadas, ${seccionesActualizadas} secciones con lista nominal actualizada, ${errores} filas ${idxEntidad !== -1 ? 'de secciones que aún no existen en el sistema (estados sin cartografía cargada)' : 'con error'}.`,
   });
+});
+
+/**
+ * POST /api/admin/resultados-ine/zip   (campo "archivo" = ZIP del INE; "modo" = vista | cargar)
+ * Recibe el ZIP tal como se descarga del INE (ej. AGS_PEL_2024.zip), reconoce las elecciones
+ * locales que trae (ayuntamientos, diputaciones, gubernatura) y carga los votos por SECCIÓN
+ * en resultados_historicos. Solo cantidades agregadas: nunca datos de personas.
+ * Con modo=vista solo revisa y cuenta; con modo=cargar guarda.
+ */
+router.post('/resultados-ine/zip', upload.single('archivo'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ningún archivo.' });
+  const cargar = req.body?.modo === 'cargar';
+  let paquete;
+  try { paquete = leerPaqueteIne(req.file.buffer); }
+  catch (e) { return res.status(400).json({ ok: false, error: e.message }); }
+  const cacheMapas = new Map(); const nombresEstado = new Map();
+  const elecciones = [];
+  for (const el of paquete.elecciones) {
+    if (!cacheMapas.has(el.estadoId)) {
+      cacheMapas.set(el.estadoId, await mapaDeSecciones(el.estadoId, false));
+      const n = await query('SELECT nombre FROM estados WHERE id=$1', [el.estadoId]);
+      nombresEstado.set(el.estadoId, n.rows[0]?.nombre || `Estado ${el.estadoId}`);
+    }
+    const mapa = cacheMapas.get(el.estadoId);
+    const existentes = el.filas.filter((f) => mapa.has(`${f.estado}|${f.seccion}`)).length;
+    let guardado = null;
+    if (cargar && existentes) guardado = await guardarEleccion(el, mapa, query);
+    elecciones.push({
+      tipo: el.tipo, nombre: nombreTipo(el.tipo), anio: el.anio, estado_id: el.estadoId, estado: nombresEstado.get(el.estadoId),
+      secciones_en_archivo: el.filas.length, secciones_que_existen: existentes, filas_sin_seccion: el.errores,
+      partidos: el.partidos.length, votos_no_cuadran: el.desbalance, filas_guardadas: guardado ? guardado.cargadas : null,
+    });
+  }
+  res.json({ ok: true, data: { modo: cargar ? 'cargar' : 'vista', archivo: req.file.originalname, elecciones, avisos: paquete.avisos, archivos_ignorados: paquete.ignorados } });
 });
 
 /**

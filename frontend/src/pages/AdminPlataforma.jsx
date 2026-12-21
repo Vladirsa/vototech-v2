@@ -136,6 +136,10 @@ export default function AdminPlataforma() {
   };
 
   const [creandoDemo, setCreandoDemo] = useState(false);
+  // Importador de ZIP del INE (resultados locales por sección)
+  const [zipsIne, setZipsIne] = useState([]);
+  const [informeZips, setInformeZips] = useState([]);
+  const [procesandoZips, setProcesandoZips] = useState(false);
   const [mensajeDemo, setMensajeDemo] = useState('');
   const [tipoEleccionDemo, setTipoEleccionDemo] = useState('ayuntamiento');
   const [estadoDemo, setEstadoDemo] = useState(29);
@@ -442,6 +446,28 @@ export default function AdminPlataforma() {
     setSubiendoResultados(false);
   };
 
+  // Importador de ZIP del INE: sube uno por uno; "vista" solo revisa, "cargar" guarda
+  const procesarZips = async (modo) => {
+    if (!zipsIne.length) return;
+    setProcesandoZips(true);
+    setInformeZips([]);
+    const salida = [];
+    for (const f of zipsIne) {
+      const fd = new FormData();
+      fd.append('archivo', f);
+      fd.append('modo', modo);
+      try {
+        const { data } = await axios.post(`${API_URL}/admin/resultados-ine/zip`, fd, { headers: { ...headers, 'Content-Type': 'multipart/form-data' }, timeout: 300000 });
+        salida.push({ archivo: f.name, ...data.data });
+      } catch (e) {
+        salida.push({ archivo: f.name, error: e.response?.data?.error || e.message });
+      }
+      setInformeZips([...salida]);
+    }
+    setProcesandoZips(false);
+    if (modo === 'cargar') cargarResumenDatos(estadoCarga);
+  };
+
   // 🆕 Perfil demográfico por sección (Censo 2020, lista nominal por sexo)
   const subirDemografia = async () => {
     if (!archivoDemografia) return;
@@ -692,6 +718,48 @@ export default function AdminPlataforma() {
               </div>
             </div>
           )}
+
+          {/* Importar ZIP del INE — resultados locales por sección */}
+          <div className="border-t border-slate-800 pt-3">
+            <p className="text-xs font-bold text-slate-300 mb-1">📦 Importar ZIP del INE (resultados locales)</p>
+            <p className="text-[9px] text-slate-500 mb-2">Sube los ZIP tal como los descargas del INE (ej. <code className="text-indigo-300">AGS_PEL_2024.zip</code>). Puedes elegir varios a la vez. Reconoce ayuntamientos, diputaciones locales y gubernatura, y guarda los votos por sección. Primero pulsa «Revisar»: no guarda nada. Solo cantidades por sección, nunca datos de personas.</p>
+            <input type="file" accept=".zip" multiple onChange={(e) => { setZipsIne([...e.target.files]); setInformeZips([]); }}
+              className="w-full text-[10px] text-slate-300 mb-2" />
+            {zipsIne.length > 0 && <p className="text-[10px] text-slate-400 mb-2">{zipsIne.length} archivo(s) elegido(s)</p>}
+            <div className="flex gap-2 mb-2">
+              <button onClick={() => procesarZips('vista')} disabled={!zipsIne.length || procesandoZips}
+                className="px-3 py-1.5 rounded-lg bg-slate-700 text-white text-[10px] font-bold disabled:opacity-40">
+                {procesandoZips ? '⏳ Procesando...' : 'Revisar (no guarda)'}
+              </button>
+              <button onClick={() => procesarZips('cargar')} disabled={!zipsIne.length || procesandoZips}
+                className="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-[10px] font-bold disabled:opacity-40">
+                Cargar todo
+              </button>
+            </div>
+            {informeZips.length > 0 && (
+              <div className="space-y-2">
+                {informeZips.map((z, i) => (
+                  <div key={i} className="bg-slate-800/60 rounded-lg p-2.5 text-[10px] text-slate-300">
+                    <p className="font-bold text-white">{z.archivo}</p>
+                    {z.error && <p className="text-red-300 mt-1">⚠️ {z.error}</p>}
+                    {(z.elecciones || []).map((e, j) => (
+                      <div key={j} className="mt-1.5 border-t border-slate-700 pt-1.5">
+                        <p><span className="text-white font-semibold">{e.nombre} {e.anio}</span> · {e.estado}</p>
+                        <p className="text-slate-400">
+                          {e.secciones_en_archivo} secciones en el archivo · {e.secciones_que_existen} existen en el sistema · {e.partidos} partidos o coaliciones
+                          {e.filas_guardadas != null && <span className="text-emerald-300"> · ✅ {e.filas_guardadas} registros guardados</span>}
+                        </p>
+                        {e.secciones_que_existen < e.secciones_en_archivo && <p className="text-amber-300">⚠️ Faltan {e.secciones_en_archivo - e.secciones_que_existen} secciones en el sistema (carga primero la cartografía de ese estado). Esas no se guardan.</p>}
+                        {e.votos_no_cuadran > 0 && <p className="text-amber-300">⚠️ En {e.votos_no_cuadran} secciones la suma de partidos no coincide con los votos válidos: revisa el archivo.</p>}
+                        {e.filas_sin_seccion > 0 && <p className="text-slate-500">{e.filas_sin_seccion} filas sin sección (casillas especiales o voto en el extranjero) no se guardan.</p>}
+                      </div>
+                    ))}
+                    {(z.avisos || []).map((a, j) => <p key={j} className="text-amber-300 mt-1">ℹ️ {a}</p>)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Resultados históricos por sección */}
           <div className="border-t border-slate-800 pt-3">
