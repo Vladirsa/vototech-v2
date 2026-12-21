@@ -16,6 +16,7 @@ import {
   generarToken, requiereAuth, requiereRol, generarRefreshToken, validarYRotarRefreshToken, revocarRefreshToken,
   firmarTokenTemporal, verificarTokenTemporal, estadoVivo, olvidarEstadoUsuario, revocarSesionesDe } from '../middleware/auth.js';
 import { puedeAsignarRol } from '../lib/jerarquiaRoles.js';
+import { exigirTurnstile } from '../lib/turnstile.js';
 
 // 🔒 Hash falso para comparar cuando el usuario NO existe — así el
 // login tarda lo mismo exista o no la cuenta, y no se puede adivinar
@@ -78,7 +79,7 @@ const esquemaRegistroCampana = z.object({
  * Este es el punto de entrada para que un candidato nuevo se dé de alta
  * con su propio subdominio.
  */
-router.post('/registrar-campana', async (req, res) => {
+router.post('/registrar-campana', exigirTurnstile, async (req, res) => {
   const parseado = esquemaRegistroCampana.safeParse(req.body);
   if (!parseado.success) {
     return res.status(400).json({ ok: false, error: parseado.error.errors[0].message });

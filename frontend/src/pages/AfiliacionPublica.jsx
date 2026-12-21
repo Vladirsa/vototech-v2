@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import axios from 'axios';
+import Turnstile, { CAPTCHA_ACTIVO } from '../components/Turnstile';
 
 const API_URL = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 
 export default function AfiliacionPublica() {
   const { subdominio } = useParams();
   const [campana, setCampana] = useState(null);
+  const [tokenCaptcha, setTokenCaptcha] = useState('');
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0);
   const [estado, setEstado] = useState('cargando'); // cargando, listo, enviando, enviado, error
   const [error, setError] = useState('');
 
@@ -54,10 +57,11 @@ export default function AfiliacionPublica() {
     }
 
     try {
-      await axios.post(`${API_URL}/publico/afiliar/${subdominio}`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await axios.post(`${API_URL}/publico/afiliar/${subdominio}`, fd, { headers: { 'Content-Type': 'multipart/form-data', 'x-turnstile-token': tokenCaptcha } });
       setEstado('enviado');
     } catch (e) {
       setError(e.response?.data?.error || 'No se pudo completar tu registro, intenta de nuevo');
+      setReinicioCaptcha((n) => n + 1);
       setEstado('listo');
     }
   };
@@ -158,7 +162,8 @@ export default function AfiliacionPublica() {
           </div>
           )}
 
-          <button onClick={enviar} disabled={estado === 'enviando' || !consentimiento}
+          <Turnstile onToken={setTokenCaptcha} reinicio={reinicioCaptcha} />
+          <button onClick={enviar} disabled={estado === 'enviando' || !consentimiento || (CAPTCHA_ACTIVO && !tokenCaptcha)}
             className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-sm font-bold disabled:opacity-40">
             {estado === 'enviando' ? '⏳ Enviando...' : '✅ Registrarme'}
           </button>

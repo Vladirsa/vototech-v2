@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../lib/api';
 import Ayuda from '../components/Ayuda';
+import Turnstile, { CAPTCHA_ACTIVO } from '../components/Turnstile';
 
 const PARTIDOS_MEXICO = [
   { id: 'morena', label: 'MORENA' },
@@ -35,6 +36,8 @@ const TIPOS_ELECCION = [
 
 export default function RegistroCampana() {
   const [paso, setPaso] = useState(1);
+  const [tokenCaptcha, setTokenCaptcha] = useState('');
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0);
   const [form, setForm] = useState({
     nombre_candidato: '', email: '', password: '', partido: 'morena', coalicion: [],
     tipo_eleccion: '', estado_id: 29, subdominio: '', codigo_acceso: '',
@@ -79,10 +82,11 @@ export default function RegistroCampana() {
       const { data } = await api.post('/auth/registrar-campana', {
         ...form,
         territorio_id: form.territorio_id ? parseInt(form.territorio_id) : undefined,
-      });
+      }, { headers: { 'x-turnstile-token': tokenCaptcha } });
       if (data.ok) setExito(data);
     } catch (err) {
       setError(err.response?.data?.error || 'Error al crear la campaña');
+      setReinicioCaptcha((n) => n + 1);
     }
     setCargando(false);
   };
@@ -333,9 +337,10 @@ export default function RegistroCampana() {
                 )}
               </div>
 
+              <Turnstile onToken={setTokenCaptcha} reinicio={reinicioCaptcha} />
               <div className="flex gap-2 pt-2">
                 <button onClick={() => setPaso(3)} className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-300 font-bold text-sm">← Atrás</button>
-                <button onClick={enviar} disabled={cargando || form.subdominio.length < 3 || !form.acepta_terminos || form.nombre_firma.trim().length < 3}
+                <button onClick={enviar} disabled={cargando || (CAPTCHA_ACTIVO && !tokenCaptcha) || form.subdominio.length < 3 || !form.acepta_terminos || form.nombre_firma.trim().length < 3}
                   className="flex-[2] py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold text-sm disabled:opacity-40">
                   {cargando ? '⏳ Creando...' : '🚀 Crear mi campaña'}
                 </button>

@@ -17,6 +17,7 @@ import {
 import { generarPdfCotizacion } from '../lib/cotizacionPdf.js';
 import { enviarCorreoCotizacion } from '../lib/correoCotizacion.js';
 import { asegurarTablaCotizaciones } from '../lib/cotizacionDb.js';
+import { exigirTurnstile } from '../lib/turnstile.js';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } });
@@ -221,7 +222,7 @@ router.get('/campana/:subdominio', async (req, res) => {
  * (frente y reverso), consentimiento explícito, y verificación de
  * duplicados por teléfono dentro de la misma campaña.
  */
-router.post('/afiliar/:subdominio', limiteAfiliacion, upload.fields([{ name: 'credencial_frente', maxCount: 1 }, { name: 'credencial_reverso', maxCount: 1 }]), async (req, res) => {
+router.post('/afiliar/:subdominio', limiteAfiliacion, exigirTurnstile, upload.fields([{ name: 'credencial_frente', maxCount: 1 }, { name: 'credencial_reverso', maxCount: 1 }]), async (req, res) => {
   const { nombre, telefono, calle, lat, lng, consentimiento, consentimiento_credencial } = req.body;
 
   if (!nombre || nombre.trim().length < 3) return res.status(400).json({ ok: false, error: 'Falta el nombre completo' });
@@ -513,7 +514,7 @@ async function avisarAutomatizacion(carga) {
  * Genera la cotización, la guarda con una liga propia y un PDF, registra al prospecto
  * y (si hay correo y Resend) le manda la liga. También avisa a la automatización.
  */
-router.post('/cotizacion', limiteCotizacionNueva, async (req, res) => {
+router.post('/cotizacion', limiteCotizacionNueva, exigirTurnstile, async (req, res) => {
   const b = req.body || {};
   const nombre = String(b.nombre || '').trim();
   const telefono = telefonoMexicano(b.telefono);

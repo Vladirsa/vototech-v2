@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import axios from 'axios';
+import Turnstile, { CAPTCHA_ACTIVO } from '../components/Turnstile';
 
 const API_URL = import.meta.env.VITE_API_URL ? `${import.meta.env.VITE_API_URL}/api` : '/api';
 const mxn = (n) => (n == null ? '—' : `$${Math.round(n).toLocaleString('es-MX')}`);
@@ -26,6 +27,8 @@ const CARACTERISTICAS = {
 
 export default function Cotizador() {
   const [paso, setPaso] = useState(1);
+  const [tokenCaptcha, setTokenCaptcha] = useState('');
+  const [reinicioCaptcha, setReinicioCaptcha] = useState(0);
   const [tipoEleccion, setTipoEleccion] = useState('');
   const [estados, setEstados] = useState(ESTADOS_RESPALDO);
   const [estadoId, setEstadoId] = useState('');
@@ -84,9 +87,9 @@ export default function Cotizador() {
   const generar = async () => {
     setGenerando(true); setError('');
     try {
-      const { data } = await axios.post(`${API_URL}/publico/cotizacion`, { ...cuerpo(), nombre, telefono, email: email || undefined, plan: planElegido });
+      const { data } = await axios.post(`${API_URL}/publico/cotizacion`, { ...cuerpo(), nombre, telefono, email: email || undefined, plan: planElegido }, { headers: { 'x-turnstile-token': tokenCaptcha } });
       setListo(data.data);
-    } catch (e) { setError(e.response?.data?.error || 'No se pudo generar tu cotización. Intenta de nuevo.'); }
+    } catch (e) { setError(e.response?.data?.error || 'No se pudo generar tu cotización. Intenta de nuevo.'); setReinicioCaptcha((n) => n + 1); }
     setGenerando(false);
   };
 
@@ -243,7 +246,8 @@ export default function Cotizador() {
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm" />
                   <input placeholder="Correo (para mandártela también ahí)" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                     className="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-white text-sm" />
-                  <button onClick={generar} disabled={generando || !nombre || !telefono}
+                  <Turnstile onToken={setTokenCaptcha} reinicio={reinicioCaptcha} />
+                  <button onClick={generar} disabled={generando || !nombre || !telefono || (CAPTCHA_ACTIVO && !tokenCaptcha)}
                     className="w-full py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-black text-sm disabled:opacity-40">
                     {generando ? '⏳ Generando...' : `📄 Generar mi cotización ${planElegido === 'basico' ? 'Básico' : 'Premium'}`}
                   </button>
