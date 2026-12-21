@@ -363,6 +363,21 @@ router.post('/cambiar-password', requiereAuth, limiteSensiblePorPersona, async (
  * real en /2fa/activar (así no se puede quedar bloqueada por un
  * error al escanear el QR).
  */
+/**
+ * GET /api/auth/2fa/estado
+ * Dice si la persona ya tiene la verificación en dos pasos activa. Lo usa el
+ * aviso que se muestra al mando (candidato, jefe, coordinador general) para
+ * recordarles activarla. No devuelve ningún secreto.
+ */
+router.get('/2fa/estado', requiereAuth, async (req, res) => {
+  const r = await query(
+    `SELECT u.dos_factores_activo, COALESCE(c.es_demo,false) AS es_demo
+     FROM usuarios u JOIN campanas c ON c.id=u.campana_id WHERE u.id=$1`, [req.usuario.sub]
+  );
+  const f = r.rows[0] || {};
+  res.json({ ok: true, activo: !!f.dos_factores_activo, disponible: !f.es_demo });
+});
+
 router.post('/2fa/generar-secreto', requiereAuth, async (req, res) => {
   // 🔒 La cuenta demo es compartida (su contraseña es pública): si alguien
   // le activara la verificación en dos pasos, nadie más podría entrar.

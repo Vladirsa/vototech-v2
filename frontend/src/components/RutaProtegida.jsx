@@ -2,6 +2,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/authStore';
 import AppShell from './AppShell';
 import AvisoVencimiento from './AvisoVencimiento';
+import Aviso2FA from './Aviso2FA';
 import { ErrorBoundarySilencioso } from './ErrorBoundary';
 
 // 🆕 bloquearRoles (opcional) — lista de roles a los que esta ruta
@@ -23,6 +24,7 @@ export default function RutaProtegida({ children, bloquearRoles }) {
   return (
     <AppShell>
       <ErrorBoundarySilencioso><AvisoVencimiento /></ErrorBoundarySilencioso>
+      <ErrorBoundarySilencioso><Aviso2FA /></ErrorBoundarySilencioso>
       {children}
     </AppShell>
   );
