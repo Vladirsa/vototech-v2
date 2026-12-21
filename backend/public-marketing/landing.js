@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════
 //  landing.js — interacciones de vototech.com.mx
 //  Componentes: HeroElectoralMap, MexicoStateSelector,
-//  InteractiveProductShowcase, CampaignQuoteCalculator.
+//  InteractiveProductShowcase, CampaignQuoteCalculator, mapa real de
+//  secciones (datos del servidor) y módulos de ejemplo.
 //  Todo lo numérico del mapa y del Día D es SIMULADO (ilustrativo) y
 //  así se rotula en pantalla. Archivo externo porque la política de
 //  seguridad del sitio bloquea los scripts escritos dentro del HTML.
@@ -278,6 +279,324 @@
     selC.addEventListener('change', pintar); selE.addEventListener('change', pintar); pintar();
   }
 
-  function iniciar() { mapaHero(); selectorEstados(); showcase(); cotizadorRapido(); }
+
+  // ───────────────────────────────────────────────────────────────
+  // 5. Aviso superior, barra de avance y aparición al hacer scroll
+  // ───────────────────────────────────────────────────────────────
+  function efectosGenerales() {
+    var tb = $('topbanner'), x = $('tb-x');
+    if (tb && x) x.addEventListener('click', function () { tb.hidden = true; });
+    // Barra de avance de lectura (adorno; no lleva información)
+    var barra = document.createElement('div'); barra.className = 'progreso'; barra.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(barra);
+    var pend = false;
+    window.addEventListener('scroll', function () {
+      if (pend) return; pend = true;
+      requestAnimationFrame(function () {
+        var h = document.documentElement.scrollHeight - window.innerHeight;
+        barra.style.transform = 'scaleX(' + (h > 0 ? Math.min(1, window.scrollY / h) : 0) + ')'; pend = false;
+      });
+    }, { passive: true });
+    // Aparición suave: solo si el navegador lo soporta y la persona no pidió menos movimiento
+    var els = document.querySelectorAll('.rv');
+    if (reducir || !('IntersectionObserver' in window)) return;
+    document.documentElement.classList.add('con-rv');
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('vis'); io.unobserve(e.target); } });
+    }, { threshold: 0.12 });
+    els.forEach(function (e, i) { e.style.transitionDelay = (i % 3) * 70 + 'ms'; io.observe(e); });
+  }
+
+  // ───────────────────────────────────────────────────────────────
+  // 6. Mapa real de secciones (cartografía + lista nominal agregada)
+  // ───────────────────────────────────────────────────────────────
+  var ESTADOS = ['Aguascalientes','Baja California','Baja California Sur','Campeche','Coahuila','Colima','Chiapas','Chihuahua','Ciudad de México','Durango','Guanajuato','Guerrero','Hidalgo','Jalisco','México','Michoacán','Morelos','Nayarit','Nuevo León','Oaxaca','Puebla','Querétaro','Quintana Roo','San Luis Potosí','Sinaloa','Sonora','Tabasco','Tamaulipas','Tlaxcala','Veracruz','Yucatán','Zacatecas'];
+  var RAMPA = ['#1D3F5C', '#1F6A7A', '#1A9A93', '#14C4AA', '#7CF5E0'];
+  var CATEG = ['#00D4B8', '#8B5CF6', '#F59E0B', '#F0653E', '#60A5FA', '#F472B6'];
+  var W = 640, H = 460, PAD = 14;
+
+  function pedir(url) {
+    return fetch(url, { headers: { Accept: 'application/json' } }).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok || !j.ok) throw new Error(j.error || 'Error'); return j.data; });
+    });
+  }
+  function el(tag, attrs, txt) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (txt != null) e.textContent = txt; return e; }
+  function vaciar(n) { while (n.firstChild) n.removeChild(n.firstChild); }
+
+  function mapaReal() {
+    var svg = $('mr-svg'); if (!svg) return;
+    var selE = $('mr-estado'), selM = $('mr-muni'), inpB = $('mr-buscar'), msg = $('mr-msg');
+    var kpis = $('mr-kpis'), info = $('mr-info'), ley = $('mr-leyenda'), prio = $('mr-prio'), rng = $('mr-n');
+    var modo = 'ln', datos = null, nodos = {}, fijada = null, vb = { x: 0, y: 0, w: W, h: H }, ficha = 0;
+
+    ESTADOS.forEach(function (n, i) { selE.appendChild(el('option', { value: i + 1 }, n)); });
+    selE.value = '29';
+
+    function aviso(texto, accionTxt, accionHref) {
+      vaciar(msg); msg.appendChild(el('p', {}, texto));
+      if (accionHref) { var a = el('a', { href: accionHref, target: '_blank', rel: 'noopener', 'class': 'btn btn-teal' }, accionTxt); msg.appendChild(a); }
+      msg.hidden = false;
+    }
+    function nombreEstado() { return ESTADOS[(+selE.value) - 1]; }
+
+    function cargarEstado() {
+      var mi = ++ficha; msg.hidden = true; vaciar(svg); vaciar(kpis); vaciar(info); vaciar(ley); datos = null;
+      selM.disabled = true; vaciar(selM); selM.appendChild(el('option', {}, 'Cargando…'));
+      aviso('Cargando municipios…');
+      pedir('/api/publico/territorio/municipios?estado_id=' + selE.value).then(function (lista) {
+        if (mi !== ficha) return;
+        var con = lista.filter(function (m) { return m.secciones > 0; }).sort(function (a, b) { return b.lista_nominal - a.lista_nominal; });
+        vaciar(selM);
+        if (!con.length) {
+          selM.appendChild(el('option', {}, 'Sin municipios cargados'));
+          aviso('Todavía no cargamos las secciones de ' + nombreEstado() + '. Te las preparamos para tu demo.', 'Pedir mi territorio por WhatsApp',
+            wa('Hola, quiero ver mi territorio en VotoTech. Estado: ' + nombreEstado() + '.'));
+          return;
+        }
+        con.forEach(function (m) { selM.appendChild(el('option', { value: m.id }, m.nombre + ' · ' + m.secciones + ' secc.')); });
+        selM.disabled = false; cargarMuni();
+      }).catch(function () {
+        if (mi !== ficha) return;
+        vaciar(selM); selM.appendChild(el('option', {}, 'No disponible'));
+        aviso('No pudimos cargar el mapa en este momento. Intenta de nuevo en un minuto.');
+      });
+    }
+
+    function cargarMuni() {
+      var mi = ++ficha; fijada = null; msg.hidden = true; aviso('Dibujando secciones…');
+      pedir('/api/publico/territorio/mapa?municipio_id=' + selM.value).then(function (d) {
+        if (mi !== ficha) return; datos = d; msg.hidden = true; dibujar();
+      }).catch(function () { if (mi !== ficha) return; aviso('No pudimos dibujar este municipio. Elige otro o intenta de nuevo.'); });
+    }
+
+    // Proyección sencilla: longitud ajustada por el coseno de la latitud
+    function anillos(g) {
+      if (!g) return [];
+      var polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+      var r = []; polys.forEach(function (p) { p.forEach(function (a) { r.push(a); }); }); return r;
+    }
+    function trazado(ring, proy) {
+      var d = '', ux = -1e9, uy = -1e9;
+      for (var i = 0; i < ring.length; i++) {
+        var p = proy(ring[i]);
+        if (i && i < ring.length - 1 && Math.abs(p[0] - ux) + Math.abs(p[1] - uy) < 0.7) continue;
+        d += (d ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); ux = p[0]; uy = p[1];
+      }
+      return d + 'Z';
+    }
+
+    function dibujar() {
+      vaciar(svg); nodos = {};
+      var S = datos.secciones.slice(), total = datos.lista_nominal || 1;
+      var orden = S.slice().sort(function (a, b) { return b.ln - a.ln; });
+      orden.forEach(function (s, i) { s.rango = i + 1; s.pct = s.ln / total * 100; });
+      var conMapa = S.filter(function (s) { return s.g; });
+      var bloques = conMapa.length === 0;
+
+      if (!bloques) {
+        var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        conMapa.forEach(function (s) { anillos(s.g).forEach(function (a) { a.forEach(function (c) {
+          if (c[0] < minX) minX = c[0]; if (c[0] > maxX) maxX = c[0]; if (c[1] < minY) minY = c[1]; if (c[1] > maxY) maxY = c[1]; }); }); });
+        var kx = Math.cos((minY + maxY) / 2 * Math.PI / 180), dx = (maxX - minX) * kx || 1e-6, dy = (maxY - minY) || 1e-6;
+        var esc = Math.min((W - 2 * PAD) / dx, (H - 2 * PAD) / dy);
+        var offx = (W - dx * esc) / 2, offy = (H - dy * esc) / 2;
+        var proy = function (c) { return [offx + (c[0] - minX) * kx * esc, offy + (maxY - c[1]) * esc]; };
+        S.forEach(function (s) { if (!s.g) return;
+          var p = mk('path', { d: anillos(s.g).map(function (a) { return trazado(a, proy); }).join(''), 'class': 'mr-sec', 'fill-rule': 'evenodd' });
+          alta(s, p); });
+      } else {
+        var cols = Math.ceil(Math.sqrt(S.length * 1.35)), filas = Math.ceil(S.length / cols);
+        var lado = Math.min((W - 2 * PAD) / cols, (H - 2 * PAD) / filas), ox = (W - lado * cols) / 2, oy = (H - lado * filas) / 2;
+        orden.forEach(function (s, i) {
+          var r = mk('rect', { x: (ox + (i % cols) * lado + 1.5).toFixed(1), y: (oy + Math.floor(i / cols) * lado + 1.5).toFixed(1), width: (lado - 3).toFixed(1), height: (lado - 3).toFixed(1), rx: 3, 'class': 'mr-sec' });
+          alta(s, r); });
+        aviso('Este municipio aún no tiene cartografía cargada: lo mostramos en bloques, ordenados de mayor a menor número de electores.');
+      }
+      vb = { x: 0, y: 0, w: W, h: H }; aplicarVista();
+      // rango de prioridad
+      var mitad = 0, acum = 0; for (var i = 0; i < orden.length; i++) { acum += orden[i].ln; if (acum >= total * 0.5) { mitad = i + 1; break; } }
+      datos.mitad = mitad || orden.length; datos.orden = orden;
+      rng.max = String(orden.length); rng.value = String(Math.min(datos.mitad, orden.length));
+      pintarKpis(); pintar(); infoBase();
+    }
+
+    function alta(s, nodo) {
+      nodo.setAttribute('role', 'img');
+      nodo.setAttribute('aria-label', 'Sección ' + s.numero + ', ' + fmt(s.ln) + ' electores');
+      nodo.setAttribute('tabindex', datos.secciones.length <= 150 ? '0' : '-1');
+      nodo.addEventListener('mouseenter', function () { if (!fijada) infoSec(s); });
+      nodo.addEventListener('mouseleave', function () { if (!fijada) infoBase(); });
+      nodo.addEventListener('focus', function () { if (!fijada) infoSec(s); });
+      nodo.addEventListener('click', function () { if (arrastro) return; fijar(s); });
+      nodo.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fijar(s); } });
+      svg.appendChild(nodo); nodos[s.numero] = { s: s, n: nodo };
+    }
+
+    function fijar(s) {
+      if (fijada === s.numero) { fijada = null; infoBase(); } else { fijada = s.numero; infoSec(s); }
+      Object.keys(nodos).forEach(function (k) { nodos[k].n.classList.toggle('sel', +k === fijada); });
+      if (fijada && nodos[fijada]) svg.appendChild(nodos[fijada].n); // al frente
+    }
+
+    function colorLn(s, cortes) { var c = 0; while (c < 4 && s.ln > cortes[c]) c++; return RAMPA[c]; }
+    function pintar() {
+      var S = datos.secciones, i, nombresD = [];
+      Object.keys(nodos).forEach(function (k) { nodos[k].n.classList.remove('prio', 'dim'); });
+      vaciar(ley);
+      if (modo === 'ln') {
+        var v = S.map(function (s) { return s.ln; }).sort(function (a, b) { return a - b; });
+        var cortes = [0.2, 0.4, 0.6, 0.8].map(function (q) { return v[Math.min(v.length - 1, Math.floor(q * v.length))]; });
+        S.forEach(function (s) { nodos[s.numero].n.setAttribute('fill', colorLn(s, cortes)); });
+        ley.appendChild(el('span', { 'class': 'mr-lt' }, 'Menos electores'));
+        RAMPA.forEach(function (c) { var q = el('i', { 'class': 'mr-sw' }); q.style.background = c; ley.appendChild(q); });
+        ley.appendChild(el('span', { 'class': 'mr-lt' }, 'Más electores'));
+      } else if (modo === 'dist') {
+        S.forEach(function (s) { var d = s.df || s.dl || 0; if (nombresD.indexOf(d) < 0) nombresD.push(d); });
+        nombresD.sort(function (a, b) { return a - b; });
+        S.forEach(function (s) { var d = s.df || s.dl || 0, k = nombresD.indexOf(d); nodos[s.numero].n.setAttribute('fill', k < CATEG.length ? CATEG[k] : '#64748B'); });
+        nombresD.slice(0, CATEG.length).forEach(function (d, k) { var b = el('span', { 'class': 'mr-lt' }); var q = el('i', { 'class': 'mr-sw' }); q.style.background = CATEG[k];
+          b.appendChild(q); b.appendChild(document.createTextNode(d ? 'Distrito ' + d : 'Sin distrito')); ley.appendChild(b); });
+        if (nombresD.length > CATEG.length) ley.appendChild(el('span', { 'class': 'mr-lt' }, '+ ' + (nombresD.length - CATEG.length) + ' más (gris)'));
+      } else {
+        var n = +rng.value, top = {}; datos.orden.slice(0, n).forEach(function (s) { top[s.numero] = 1; });
+        S.forEach(function (s) { var on = !!top[s.numero]; var nd = nodos[s.numero].n; nd.setAttribute('fill', on ? '#00D4B8' : '#2A2958'); nd.classList.toggle('prio', on); nd.classList.toggle('dim', !on); });
+        var a = el('span', { 'class': 'mr-lt' }); var q1 = el('i', { 'class': 'mr-sw' }); q1.style.background = '#00D4B8'; a.appendChild(q1); a.appendChild(document.createTextNode('Se trabajan primero')); ley.appendChild(a);
+        var b = el('span', { 'class': 'mr-lt' }); var q2 = el('i', { 'class': 'mr-sw' }); q2.style.background = '#2A2958'; b.appendChild(q2); b.appendChild(document.createTextNode('Después')); ley.appendChild(b);
+        textoPrio();
+      }
+      prio.hidden = modo !== 'prio';
+    }
+
+    function textoPrio() {
+      var n = +rng.value, ac = 0; datos.orden.slice(0, n).forEach(function (s) { ac += s.ln; });
+      $('mr-n-val').textContent = n + ' de ' + datos.orden.length;
+      $('mr-prio-txt').textContent = 'Esas ' + n + ' secciones reúnen ' + fmt(ac) + ' electores (' + (ac / datos.lista_nominal * 100).toFixed(1).replace('.0', '') + '% de la lista nominal del municipio).';
+    }
+
+    function pintarKpis() {
+      vaciar(kpis);
+      var mayor = datos.orden[0];
+      [[fmt(datos.lista_nominal), 'electores (lista nominal)'], [fmt(datos.secciones.length), 'secciones'],
+       [fmt(datos.mitad), 'secciones suman la mitad de los electores'], [mayor ? String(mayor.numero) : '—', 'sección más grande']].forEach(function (k) {
+        var d = el('div', { 'class': 'mr-kpi' }); d.appendChild(el('b', {}, k[0])); d.appendChild(el('span', {}, k[1])); kpis.appendChild(d); });
+    }
+
+    function infoBase() {
+      vaciar(info); if (!datos) return;
+      var p = el('p', { 'class': 'mr-info-t' }); p.appendChild(el('b', {}, datos.municipio.nombre + ', ' + datos.municipio.estado));
+      p.appendChild(document.createTextNode(' · ' + fmt(datos.secciones.length) + ' secciones. Pasa el cursor o toca una sección para ver su detalle.')); info.appendChild(p);
+      info.appendChild(ctaWa());
+    }
+    function infoSec(s) {
+      vaciar(info);
+      var t = el('p', { 'class': 'mr-info-t' }); t.appendChild(el('b', {}, 'Sección ' + s.numero));
+      t.appendChild(document.createTextNode(' · ' + fmt(s.ln) + ' electores (' + s.pct.toFixed(1).replace('.0', '') + '% del municipio)')); info.appendChild(t);
+      var d = []; if (s.df) d.push('Distrito federal ' + s.df); if (s.dl) d.push('Distrito local ' + s.dl); d.push('Lugar ' + s.rango + ' de ' + datos.secciones.length + ' por tamaño');
+      info.appendChild(el('p', { 'class': 'mr-info-s' }, d.join(' · ')));
+      info.appendChild(ctaWa());
+    }
+    function ctaWa() {
+      var a = el('a', { href: wa('Hola, quiero ver VotoTech con mi territorio: ' + (datos ? datos.municipio.nombre + ', ' + datos.municipio.estado : nombreEstado()) + '.'), target: '_blank', rel: 'noopener', 'class': 'mr-wa' }, 'Quiero esto con mi territorio');
+      return a;
+    }
+
+    // Acercar y arrastrar
+    var arrastro = false, ini = null;
+    function aplicarVista() { svg.setAttribute('viewBox', vb.x.toFixed(1) + ' ' + vb.y.toFixed(1) + ' ' + vb.w.toFixed(1) + ' ' + vb.h.toFixed(1)); }
+    function zoom(f) {
+      var cx = vb.x + vb.w / 2, cy = vb.y + vb.h / 2, nw = Math.max(W / 12, Math.min(W, vb.w / f)), nh = nw * H / W;
+      vb = { x: cx - nw / 2, y: cy - nh / 2, w: nw, h: nh }; limitar(); aplicarVista();
+    }
+    function limitar() { vb.x = Math.max(0, Math.min(W - vb.w, vb.x)); vb.y = Math.max(0, Math.min(H - vb.h, vb.y)); }
+    $('mr-zin').addEventListener('click', function () { zoom(1.6); });
+    $('mr-zout').addEventListener('click', function () { zoom(1 / 1.6); });
+    $('mr-zrst').addEventListener('click', function () { vb = { x: 0, y: 0, w: W, h: H }; aplicarVista(); });
+    svg.addEventListener('pointerdown', function (e) { ini = { x: e.clientX, y: e.clientY, vx: vb.x, vy: vb.y }; arrastro = false; });
+    window.addEventListener('pointermove', function (e) {
+      if (!ini) return; var r = svg.getBoundingClientRect(), dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (Math.abs(dx) + Math.abs(dy) > 5) arrastro = true; if (!arrastro) return;
+      vb.x = ini.vx - dx * vb.w / r.width; vb.y = ini.vy - dy * vb.h / r.height; limitar(); aplicarVista();
+    });
+    window.addEventListener('pointerup', function () { ini = null; setTimeout(function () { arrastro = false; }, 0); });
+
+    selE.addEventListener('change', cargarEstado);
+    selM.addEventListener('change', cargarMuni);
+    rng.addEventListener('input', function () { if (datos) { pintar(); } });
+    Array.prototype.forEach.call(document.querySelectorAll('.mr-modo button'), function (b) {
+      b.addEventListener('click', function () {
+        modo = b.getAttribute('data-modo');
+        Array.prototype.forEach.call(document.querySelectorAll('.mr-modo button'), function (x) { x.classList.toggle('on', x === b); });
+        if (datos) pintar();
+      });
+    });
+    inpB.addEventListener('input', function () {
+      if (!datos) return; var n = parseInt(inpB.value, 10);
+      if (!n) { fijada = null; Object.keys(nodos).forEach(function (k) { nodos[k].n.classList.remove('sel'); }); infoBase(); return; }
+      if (nodos[n]) { fijada = null; fijar(nodos[n].s); }
+      else { vaciar(info); info.appendChild(el('p', { 'class': 'mr-info-t' }, 'La sección ' + n + ' no está en este municipio.')); }
+    });
+    cargarEstado();
+  }
+
+  // ───────────────────────────────────────────────────────────────
+  // 7. Módulos de ejemplo (tarjetas bento)
+  // ───────────────────────────────────────────────────────────────
+  function bentoCasillas() {
+    var g = $('bt-cas-grid'); if (!g) return;
+    var N = 48, usadas = {}, btns = [], fijas = [3, 4, 9, 11, 17, 18, 22, 29, 30, 35, 41, 44];
+    function cuenta() { var c = 0; for (var i = 0; i < N; i++) if (usadas[i]) c++; return c; }
+    function ver() {
+      var c = cuenta(), f = N - c;
+      btns.forEach(function (b, i) { b.classList.toggle('on', !!usadas[i]); b.setAttribute('aria-pressed', usadas[i] ? 'true' : 'false'); });
+      $('bt-cas-fill').style.width = (c / N * 100) + '%';
+      $('bt-cas-txt').textContent = f === 0 ? 'Las ' + N + ' casillas tienen representante. Cobertura 100%.' : c + ' de ' + N + ' casillas cubiertas (' + Math.round(c / N * 100) + '%). Faltan ' + f + '.';
+    }
+    for (var i = 0; i < N; i++) (function (i) {
+      var b = el('button', { type: 'button', 'aria-label': 'Casilla ' + (i + 1), 'aria-pressed': 'false' }, String(i + 1));
+      b.addEventListener('click', function () { usadas[i] = !usadas[i]; ver(); }); g.appendChild(b); btns.push(b);
+    })(i);
+    function reiniciar() { usadas = {}; for (var i = 0; i < N; i++) if (fijas.indexOf(i) < 0) usadas[i] = true; ver(); }
+    $('bt-cas-rst').addEventListener('click', reiniciar);
+    $('bt-cas-auto').addEventListener('click', function () {
+      var faltan = []; for (var i = 0; i < N; i++) if (!usadas[i]) faltan.push(i);
+      faltan.forEach(function (k, j) { setTimeout(function () { usadas[k] = true; ver(); }, reducir ? 0 : j * 60); });
+    });
+    reiniciar();
+  }
+
+  function bentoConfirmacion() {
+    var btn = $('bt-reg-btn'); if (!btn) return;
+    var reg = 0, ver = 0, ocupado = false, pasos = document.querySelectorAll('#bt-pasos li');
+    btn.addEventListener('click', function () {
+      if (ocupado) return; ocupado = true; btn.disabled = true;
+      Array.prototype.forEach.call(pasos, function (p) { p.classList.remove('hecho'); });
+      var t = reducir ? 0 : 650;
+      pasos[0].classList.add('hecho'); reg++; $('bt-reg').textContent = reg;
+      setTimeout(function () { pasos[1].classList.add('hecho'); }, t);
+      setTimeout(function () { pasos[2].classList.add('hecho'); ver++; $('bt-ver').textContent = ver; ocupado = false; btn.disabled = false; }, t * 2);
+    });
+  }
+
+  function bentoSemaforo() {
+    var ul = $('bt-prom'); if (!ul) return;
+    var P = [['Promotor A', 46, 41], ['Promotor B', 38, 30], ['Promotor C', 52, 24], ['Promotor D', 29, 8], ['Promotor E', 33, 27]], filtro = 'todos';
+    function nivel(p) { var r = p[2] / p[1]; return r >= 0.7 ? ['alto', 'Confirma bien'] : r >= 0.45 ? ['medio', 'Revisar'] : ['bajo', 'Por revisar']; }
+    function ver() {
+      vaciar(ul);
+      P.forEach(function (p) { var nv = nivel(p); if (filtro === 'bajo' && nv[0] === 'alto') return;
+        var li = el('li', { 'class': 'n-' + nv[0] });
+        li.appendChild(el('span', { 'class': 'bt-pn' }, p[0]));
+        var m = el('div', { 'class': 'bt-pm' }); var f = el('div'); f.style.width = Math.round(p[2] / p[1] * 100) + '%'; m.appendChild(f); li.appendChild(m);
+        li.appendChild(el('span', { 'class': 'bt-pv' }, p[2] + '/' + p[1]));
+        li.appendChild(el('span', { 'class': 'bt-pe' }, nv[1])); ul.appendChild(li); });
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#bt-sem .bt-chips button'), function (b) {
+      b.addEventListener('click', function () { filtro = b.getAttribute('data-f');
+        Array.prototype.forEach.call(document.querySelectorAll('#bt-sem .bt-chips button'), function (x) { x.classList.toggle('on', x === b); }); ver(); });
+    });
+    ver();
+  }
+
+  function iniciar() { efectosGenerales(); mapaHero(); selectorEstados(); showcase(); cotizadorRapido(); mapaReal(); bentoCasillas(); bentoConfirmacion(); bentoSemaforo(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();

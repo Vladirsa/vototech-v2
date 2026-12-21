@@ -1,3 +1,4 @@
+import { aligerarGeometria } from '../lib/mapaPublico.js';
 import { Router } from 'express';
 import multer from 'multer';
 import crypto from 'crypto';
@@ -362,6 +363,44 @@ router.get('/territorio/municipios', limiteTerritorio, async (req, res) => {
     [estadoId]
   );
   res.json({ ok: true, data: r.rows });
+});
+
+/**
+ * GET /api/publico/territorio/mapa?municipio_id=
+ * Mapa de un municipio para la página pública: forma de cada sección (cartografía
+ * del INE, pública) y su lista nominal (total por sección, dato público agregado).
+ * NO incluye personas, domicilios ni nada del padrón electoral.
+ */
+router.get('/territorio/mapa', limiteTerritorio, async (req, res) => {
+  try {
+  const municipioId = enteroEn(req.query.municipio_id, 1, 99999999);
+  if (!municipioId) return res.status(400).json({ ok: false, error: 'Elige un municipio.' });
+  const m = await query(
+    `SELECT m.id, m.nombre, e.nombre AS estado FROM municipios m JOIN estados e ON e.id = m.estado_id WHERE m.id = $1`,
+    [municipioId]
+  );
+  if (!m.rows[0]) return res.status(404).json({ ok: false, error: 'No encontramos ese municipio.' });
+  const r = await query(
+    `SELECT numero, COALESCE(lista_nominal,0)::int AS ln, distrito_local AS dl, distrito_federal AS df, geometria
+     FROM secciones WHERE municipio_id = $1 ORDER BY numero LIMIT 800`,
+    [municipioId]
+  );
+  const secciones = r.rows.map((f) => {
+    let g = f.geometria;
+    if (typeof g === 'string') { try { g = JSON.parse(g); } catch { g = null; } }
+    return { numero: f.numero, ln: f.ln, dl: f.dl, df: f.df, g: aligerarGeometria(g) };
+  });
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ ok: true, data: {
+    municipio: m.rows[0],
+    lista_nominal: secciones.reduce((a, x) => a + x.ln, 0),
+    secciones_sin_mapa: secciones.filter((x) => !x.g).length,
+    secciones,
+  } });
+  } catch (e) {
+    console.error('Error en mapa público:', e.message);
+    res.status(500).json({ ok: false, error: 'No pudimos cargar el mapa. Intenta de nuevo.' });
+  }
 });
 
 /** GET /api/publico/territorio/distritos?estado_id=&tipo=federal|local */

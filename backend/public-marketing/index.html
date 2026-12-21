@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=3">
+<link rel="stylesheet" href="/style.css?v=4">
 
 <!-- ══════════════════════════════════════════════════════════
      META PIXEL — reemplaza PON-AQUI-TU-PIXEL-ID por el número real
@@ -95,11 +95,20 @@
 <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5z"/><path d="M2 13l10 5 10-5M2 17.5 12 22l10-4.5"/></symbol>
 </defs></svg>
 
+<div class="topbanner" id="topbanner" role="region" aria-label="Aviso">
+  <div class="tb-in">
+    <span class="tb-tag">Elecciones 2027</span>
+    <span class="tb-txt">Arma tu territorio con tiempo: cotiza por municipio o estado en 1 minuto.</span>
+    <a class="tb-link" href="https://vototech-v2.vercel.app/cotizar">Cotizar <svg class="i" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg></a>
+    <button type="button" class="tb-x" id="tb-x" aria-label="Cerrar aviso">&times;</button>
+  </div>
+</div>
 <header>
   <nav>
     <a href="#" class="logo"><svg class="logo-mark" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#14123D"/><path d="M16 20 L32 44 L48 20" stroke="#00D4B8" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="14" r="4" fill="#00D4B8"/></svg>VOTOTECH</a>
     <div class="navlinks">
       <a href="#producto">Producto</a>
+      <a href="#mapa-real">Mapa</a>
       <a href="#estados">Estados</a>
       <a href="#comparativa">Comparativa</a>
       <a href="#precios">Precios</a>
@@ -125,6 +134,7 @@
         <a href="https://vototech-v2.vercel.app/login?demo=1" class="btn btn-light" target="_blank" rel="noopener">Entrar a la demo con 1 clic</a>
       </div>
       <a class="hero-wa" href="https://wa.me/522461217072?text=Hola%2C%20quiero%20conocer%20VotoTech%20para%20mi%20campa%C3%B1a." target="_blank" rel="noopener"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-message"/></svg> Prefiero escribir por WhatsApp</a>
+      <a class="hero-wa hero-mapa" href="#mapa-real"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg> Ver el mapa de mi municipio</a>
       <p class="hero-note">Ayuntamientos · Diputaciones · Gubernatura · Elección judicial</p>
     </div>
     <div class="secmap" id="secmap" aria-label="Ejemplo ilustrativo de mapa por secciones">
@@ -141,6 +151,52 @@
     <div class="proof"><b>32</b><span>estados: te preparamos tu territorio</span></div>
     <div class="proof"><b>Sección → casilla</b><span>estructura y cobertura hasta la casilla</span></div>
     <div class="proof"><b>Diario</b><span>respaldo automático de tu información</span></div>
+  </div>
+</section>
+
+<section id="mapa-real" class="mreal">
+  <div class="wrap">
+    <div class="section-head mreal-head">
+      <p class="eyebrow">Tu territorio, sección por sección</p>
+      <h2>Elige tu municipio y mira tus secciones.</h2>
+      <p>Mapa interactivo con la cartografía electoral y la lista nominal por sección: datos públicos y agregados. No muestra nombres ni domicilios de personas.</p>
+    </div>
+    <div class="mreal-grid">
+      <aside class="mreal-ctrl" aria-label="Controles del mapa">
+        <label for="mr-estado">Estado</label>
+        <select id="mr-estado"></select>
+        <label for="mr-muni">Municipio</label>
+        <select id="mr-muni" disabled><option>Cargando…</option></select>
+        <label for="mr-buscar">Buscar sección por número</label>
+        <input id="mr-buscar" type="search" inputmode="numeric" placeholder="Ej. 1250" autocomplete="off">
+        <p class="mr-lab" id="mr-modo-lab">Colorear por</p>
+        <div class="mr-modo" role="group" aria-labelledby="mr-modo-lab">
+          <button type="button" class="on" data-modo="ln">Electores</button>
+          <button type="button" data-modo="dist">Distrito</button>
+          <button type="button" data-modo="prio">Prioridad</button>
+        </div>
+        <div class="mr-prio" id="mr-prio" hidden>
+          <label for="mr-n">Secciones a trabajar primero: <b id="mr-n-val">0</b></label>
+          <input id="mr-n" type="range" min="1" max="10" value="5">
+          <p class="mr-prio-txt" id="mr-prio-txt" aria-live="polite"></p>
+        </div>
+        <div class="mr-kpis" id="mr-kpis" aria-live="polite"></div>
+      </aside>
+      <div class="mreal-stage">
+        <div class="mr-mapwrap" id="mr-mapwrap">
+          <svg id="mr-svg" viewBox="0 0 640 460" role="group" aria-label="Mapa de secciones del municipio elegido"></svg>
+          <div class="mr-zoom" role="group" aria-label="Acercar o alejar">
+            <button type="button" id="mr-zin" aria-label="Acercar">+</button>
+            <button type="button" id="mr-zout" aria-label="Alejar">&minus;</button>
+            <button type="button" id="mr-zrst" aria-label="Restablecer vista"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-map"/></svg></button>
+          </div>
+          <div class="mr-msg" id="mr-msg" role="status" aria-live="polite"></div>
+        </div>
+        <div class="mr-leyenda" id="mr-leyenda"></div>
+        <div class="mr-info" id="mr-info" aria-live="polite"></div>
+      </div>
+    </div>
+    <p class="mreal-nota">Fuente: cartografía y lista nominal por sección del INE, ya cargadas en VotoTech. La lista nominal es un total por sección, no un listado de personas. Pasa el cursor o toca una sección; arrastra para moverte.</p>
   </div>
 </section>
 
@@ -360,6 +416,53 @@
       </div>
     </div>
     <p class="proximos-cta">¿Te interesa alguno antes de que esté listo? <a href="https://wa.me/522461217072?text=Hola%2C%20me%20interesa%20uno%20de%20los%20servicios%20en%20dise%C3%B1o%20de%20VotoTech." target="_blank" rel="noopener">Cuéntanos qué necesitas →</a></p>
+  </div>
+</section>
+
+<section id="modulos-vivos" class="bento-sec">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Pruébalo tú mismo</p>
+      <h2>Los módulos, funcionando.</h2>
+      <p>Toca, asigna y mira cómo responde. Los datos de estas tarjetas son de ejemplo.</p>
+    </div>
+    <div class="bento">
+      <article class="bt bt-big rv" id="bt-casillas">
+        <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-checksq"/></svg></span><div><h3>Cobertura de casillas</h3><p>Toca una casilla para asignarle representante.</p></div><span class="bt-sim">Ejemplo</span></div>
+        <div class="bt-casillas" id="bt-cas-grid" role="group" aria-label="48 casillas de ejemplo"></div>
+        <div class="bt-cas-pie">
+          <div class="bt-meter"><div class="bt-meter-fill" id="bt-cas-fill"></div></div>
+          <p class="bt-cas-txt" id="bt-cas-txt" aria-live="polite"></p>
+          <div class="bt-btns"><button type="button" class="bt-btn" id="bt-cas-auto">Asignar las que faltan</button><button type="button" class="bt-btn ghost" id="bt-cas-rst">Reiniciar</button></div>
+        </div>
+      </article>
+      <article class="bt rv" id="bt-confirm">
+        <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-users"/></svg></span><div><h3>Confirmación del promovido</h3><p>Cada registro se confirma con la persona.</p></div><span class="bt-sim">Ejemplo</span></div>
+        <ol class="bt-pasos" id="bt-pasos">
+          <li data-p="1"><i></i><span>Promotor registra a la persona</span></li>
+          <li data-p="2"><i></i><span>Ella recibe un mensaje con una liga</span></li>
+          <li data-p="3"><i></i><span>Confirma que acepta ser contactada</span></li>
+        </ol>
+        <div class="bt-cuentas"><div><b id="bt-reg">0</b><span>registrados</span></div><div><b id="bt-ver">0</b><span>confirmados</span></div></div>
+        <div class="bt-btns"><button type="button" class="bt-btn" id="bt-reg-btn">Registrar uno de ejemplo</button></div>
+      </article>
+      <article class="bt rv" id="bt-sem">
+        <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-target"/></svg></span><div><h3>Semáforo de promotores</h3><p>Quién confirma sus registros y quién no.</p></div><span class="bt-sim">Ejemplo</span></div>
+        <div class="bt-chips" role="group" aria-label="Filtrar promotores"><button type="button" class="on" data-f="todos">Todos</button><button type="button" data-f="bajo">Por revisar</button></div>
+        <ul class="bt-prom" id="bt-prom"></ul>
+      </article>
+      <article class="bt bt-sm rv">
+        <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-pin"/></svg></span><div><h3>Evidencia con hora y lugar</h3></div></div>
+        <div class="bt-foto"><svg viewBox="0 0 160 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="160" height="96" rx="8" fill="#26254F"/><path d="M0 70 40 46l30 20 28-30 62 40v20H0z" fill="#1F6A7A"/><circle cx="118" cy="26" r="9" fill="#F59E0B"/></svg><span class="bt-sello">12:41 · Sección 1250</span></div>
+        <p class="bt-peq">Cada foto queda con fecha, hora y sección de quien la sube.</p>
+      </article>
+      <article class="bt bt-sm rv">
+        <div class="bt-h"><span class="bt-ic"><svg class="i" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg></span><div><h3>Reportes al instante</h3></div></div>
+        <div class="bt-rep"><span>PDF</span><span>Excel</span></div>
+        <ul class="bt-lista"><li>Avance territorial</li><li>Productividad por brigadista</li><li>Metas contra avance</li></ul>
+        <p class="bt-peq">Avance por sección, municipio y brigada, listo para compartir.</p>
+      </article>
+    </div>
   </div>
 </section>
 
@@ -800,7 +903,7 @@
 </footer>
 
 <script src="/script.js" defer></script>
-<script src="/landing.js?v=1" defer></script>
+<script src="/landing.js?v=2" defer></script>
 <!-- Botón flotante de WhatsApp — visible en toda la página al hacer
      scroll, para no tener que repetir el link en cada sección -->
 <a href="https://wa.me/522461217072?text=Hola%2C%20quiero%20información%20de%20VotoTech." target="_blank" rel="noopener"
