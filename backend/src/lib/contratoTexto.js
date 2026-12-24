@@ -4,7 +4,7 @@
 // Si cambias una cláusula: sube VERSION_CONTRATO y actualiza también la página.
 export const VERSION_CONTRATO = 'v4';
 // Huella del texto de esta versión: entra en la firma electrónica de cada cliente.
-export const HUELLA_TEXTO_CONTRATO = '16908c3bf2588ac760e991644534006524e1db784a6e06094db0f2d2975d6bc1';
+export const HUELLA_TEXTO_CONTRATO = '038e9d9ee6f06ccf25046021e0fe28d6bd4a43325e68b49522e8b4e05fee9c56';
 
 // [tipo, texto] — t: título, p: párrafo, b: viñeta
 const TEXTO = [
@@ -46,7 +46,67 @@ const TEXTO = [
  ],
  [
   "p",
-  "III. Declaran ambas partes que se sujetan a la Constitución Política de los Estados Unidos Mexicanos, la Ley General de Instituciones y Procedimientos Electorales, la Ley General de Partidos Políticos, la Ley General en Materia de Delitos Electorales, el Reglamento de Fiscalización del INE, la legislación electoral local aplicable, la Ley Federal de Protección de Datos Personales en Posesión de los Particulares publicada el 20 de marzo de 2025 (la \"Ley de Datos\") y el Código de Comercio."
+  "III. Declaran ambas partes que conocen el marco legal que rige este contrato y se sujetan a él."
+ ],
+ [
+  "t",
+  "MARCO LEGAL APLICABLE"
+ ],
+ [
+  "p",
+  "Este contrato se celebra y se interpreta conforme a las siguientes disposiciones, de lo general a lo particular:"
+ ],
+ [
+  "b",
+  "Constitución Política de los Estados Unidos Mexicanos: artículo 5 (libertad de dedicarse al comercio o trabajo lícito), artículos 6 y 16, segundo párrafo (protección de datos personales) y artículo 41, Base V, Apartado B (fiscalización de los recursos de partidos y candidaturas a cargo de la autoridad electoral)."
+ ],
+ [
+  "b",
+  "Código de Comercio: artículo 75 (actos de comercio), artículo 78 (cada parte se obliga en la manera y términos en que quiso obligarse), artículo 80 (contratos celebrados por medios electrónicos), artículos 89 a 114 (mensajes de datos y firma electrónica), artículos 1092 y 1093 (sometimiento expreso a tribunales) y artículo 2 (aplicación supletoria del derecho común federal)."
+ ],
+ [
+  "b",
+  "Código Civil Federal, de aplicación supletoria: artículos 1792 a 1797 (convenios y contratos, elementos de existencia y de validez, fuerza obligatoria), artículo 1803 (consentimiento expreso por medios electrónicos), artículos 1832 y 1839 (libertad para pactar cláusulas), artículo 1949 (rescisión por incumplimiento), artículos 1987 a 1989 (obligaciones solidarias), artículos 2104 a 2111 (responsabilidad por incumplimiento y caso fortuito) y artículo 2117 (la responsabilidad civil puede regularse por convenio de las partes)."
+ ],
+ [
+  "b",
+  "Ley Federal del Derecho de Autor: artículo 13, fracción XI, y artículos 101 a 114 (protección de los programas de cómputo y licencias de uso)."
+ ],
+ [
+  "b",
+  "Ley Federal de Protección de Datos Personales en Posesión de los Particulares, publicada el 20 de marzo de 2025 (la \"Ley de Datos\"), incluida su definición de persona encargada (artículo 2, fracción XII), y las disposiciones que de ella deriven."
+ ],
+ [
+  "b",
+  "Ley General de Instituciones y Procedimientos Electorales (artículos 190 a 192 y 199, fiscalización) y Ley General de Partidos Políticos (artículo 54, aportaciones prohibidas)."
+ ],
+ [
+  "b",
+  "Ley General en Materia de Delitos Electorales: artículo 7, fracciones VII y XXI, y artículo 13, entre otros."
+ ],
+ [
+  "b",
+  "Código Fiscal de la Federación: artículos 29 y 29-A (comprobantes fiscales), y Ley del Impuesto al Valor Agregado."
+ ],
+ [
+  "b",
+  "Ley Federal del Trabajo: artículos 8, 10 y 20, conforme a los cuales no existe relación de trabajo sin subordinación; este contrato no la crea."
+ ],
+ [
+  "b",
+  "Reglamento de Fiscalización del Instituto Nacional Electoral: artículo 82, numeral 2, artículo 121 y artículos 356 a 361 Ter (Registro Nacional de Proveedores), y los acuerdos del Consejo General que los desarrollan."
+ ],
+ [
+  "b",
+  "Legislación electoral y de fiscalización de la entidad federativa donde se desarrolle la campaña de EL CLIENTE, cuyo cumplimiento corresponde a EL CLIENTE."
+ ],
+ [
+  "b",
+  "En lo no previsto por las leyes federales, la legislación civil del Estado de Tlaxcala, domicilio de EL PRESTADOR."
+ ],
+ [
+  "p",
+  "Si alguna de estas disposiciones se reforma o se sustituye, se aplicará la que esté vigente. Las referencias a artículos son indicativas y no limitan los derechos de EL PRESTADOR conforme a cualquier otra norma aplicable."
  ],
  [
   "t",
