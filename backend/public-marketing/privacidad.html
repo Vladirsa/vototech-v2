@@ -59,7 +59,7 @@
     <ul>
       <li><strong>No tenemos ni usamos el padrón electoral ni la lista nominal con nombres</strong> del INE. Solo trabajamos con cifras agregadas por sección, cartografía pública y censo.</li>
       <li><strong>No preguntamos ni registramos por quién votó una persona.</strong> El voto es secreto y la plataforma no tiene ningún campo para eso.</li>
-      <li><strong>No guardamos datos de tarjetas ni de cuentas bancarias.</strong> Los pagos los procesan PayPal y Mercado Pago.</li>
+      <li><strong>No guardamos datos de tarjetas ni de cuentas bancarias.</strong> Los pagos los procesan Mercado Pago y Stripe.</li>
       <li><strong>No guardamos contraseñas legibles.</strong> Se almacenan cifradas.</li>
       <li><strong>En este sitio web no pedimos datos sensibles</strong> (salud, preferencia política, origen étnico, religión, etc.) ni necesitas crear una cuenta para informarte.</li>
       <li><strong>No vendemos tus datos</strong> ni los usamos para publicidad de terceros.</li>
@@ -98,7 +98,7 @@
     <tr><th>Dato</th><th>¿Lo almacena VotoTech?</th></tr>
     <tr><td>Padrón electoral o lista nominal con nombres (INE)</td><td>No. Está prohibido subirlo y el sistema trabaja con cifras agregadas por sección.</td></tr>
     <tr><td>Por quién votó una persona</td><td>No. No se pregunta ni existe dónde registrarlo.</td></tr>
-    <tr><td>Número de tarjeta o cuenta bancaria</td><td>No. Los procesan PayPal y Mercado Pago.</td></tr>
+    <tr><td>Número de tarjeta o cuenta bancaria</td><td>No. Los procesan Mercado Pago y Stripe.</td></tr>
     <tr><td>Contraseñas</td><td>No en texto legible: se guardan cifradas.</td></tr>
     <tr><td>Datos sensibles de quienes visitan este sitio</td><td>No se solicitan.</td></tr>
     <tr><td>Foto de la credencial para votar</td><td>Por defecto no: las funciones que la usan vienen apagadas y la lectura con IA no conserva la imagen. Solo si una campaña activa la recepción de fotos en su enlace de afiliación se guardan, y esa campaña responde por ellas.</td></tr>
@@ -114,7 +114,7 @@
     <li><strong>Supabase</strong> (base de datos), <strong>Render</strong> y <strong>Vercel</strong> (alojamiento del sistema y del sitio).</li>
     <li><strong>Resend</strong> (envío de correos, cuando recibes una cotización por correo).</li>
     <li><strong>Twilio</strong> (mensajes de WhatsApp, solo dentro de la plataforma cuando la campaña lo activa) y <strong>Anthropic</strong> (asistente de redacción y lectura de credencial con IA, solo si la campaña lo usa).</li>
-    <li><strong>PayPal</strong> y <strong>Mercado Pago</strong> (cobros), conforme a sus propios avisos de privacidad.</li>
+    <li><strong>Mercado Pago</strong> y <strong>Stripe</strong> (cobros), conforme a sus propios avisos de privacidad.</li>
   </ul>
   <p>Algunos de estos proveedores operan fuera de México, por lo que tus datos pueden transferirse a otros países para estas finalidades. No hacemos otras transferencias sin tu consentimiento, salvo las que la ley permite o exige.</p>
 
