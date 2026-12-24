@@ -4,7 +4,7 @@
 // Si cambias una cláusula: sube VERSION_CONTRATO y actualiza también la página.
 export const VERSION_CONTRATO = 'v4';
 // Huella del texto de esta versión: entra en la firma electrónica de cada cliente.
-export const HUELLA_TEXTO_CONTRATO = '038e9d9ee6f06ccf25046021e0fe28d6bd4a43325e68b49522e8b4e05fee9c56';
+export const HUELLA_TEXTO_CONTRATO = '680b2a29127bf4068867012b8124a7085a767186a28507f61b1ba1c44a6275b5';
 
 // [tipo, texto] — t: título, p: párrafo, b: viñeta
 const TEXTO = [
@@ -98,11 +98,15 @@ const TEXTO = [
  ],
  [
   "b",
-  "Legislación electoral y de fiscalización de la entidad federativa donde se desarrolle la campaña de EL CLIENTE, cuyo cumplimiento corresponde a EL CLIENTE."
+  "Legislación electoral y de fiscalización de la entidad federativa donde se desarrolle la campaña de EL CLIENTE, cuyo cumplimiento corresponde a EL CLIENTE; en Tlaxcala, la Ley de Instituciones y Procedimientos Electorales para el Estado de Tlaxcala y la Ley de Partidos Políticos para el Estado de Tlaxcala."
  ],
  [
   "b",
-  "En lo no previsto por las leyes federales, la legislación civil del Estado de Tlaxcala, domicilio de EL PRESTADOR."
+  "En lo no previsto por las leyes federales, el Código Civil para el Estado Libre y Soberano de Tlaxcala, domicilio de EL PRESTADOR: artículos 1272 y 1273 (convenio y contrato), 1284 a 1286 (elementos de existencia, causas de invalidez y licitud), 1293 y 1298 (consentimiento y momento en que se forma el contrato), 1302 a 1316 (vicios del consentimiento y lesión), 1317 a 1320 (objeto y libertad de pactar cláusulas), 1321 a 1327 (cláusula penal), 1331 a 1337 (interpretación), 1339 a 1342 y 1442 a 1443 (rescisión por incumplimiento), 1412 a 1418 (responsabilidad e intereses), 1479 a 1500 (obligaciones solidarias) y 1514 (caso fortuito y fuerza mayor)."
+ ],
+ [
+  "b",
+  "Código de Procedimientos Civiles para el Estado Libre y Soberano de Tlaxcala: artículos 146 a 149 (sometimiento expreso a un juez) y 151 (juez del lugar pactado para el cumplimiento)."
  ],
  [
   "p",
@@ -398,7 +402,7 @@ const TEXTO = [
  ],
  [
   "p",
-  "Para la interpretación y cumplimiento de este contrato, las partes se someten a las leyes aplicables y a los tribunales competentes de Tlaxcala, Tlaxcala, y renuncian a cualquier otro fuero."
+  "Las partes señalan como lugar de cumplimiento y de pago de este contrato el domicilio de EL PRESTADOR en Apizaco, Tlaxcala. Para su interpretación y cumplimiento se someten expresamente a los jueces y tribunales competentes del Estado de Tlaxcala con jurisdicción en ese domicilio, y renuncian de manera clara y terminante a cualquier otro fuero que pudiera corresponderles por razón de su domicilio presente o futuro o por cualquier otra causa."
  ]
 ];
 
