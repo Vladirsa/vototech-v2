@@ -17,6 +17,7 @@ import {
   firmarTokenTemporal, verificarTokenTemporal, estadoVivo, olvidarEstadoUsuario, revocarSesionesDe } from '../middleware/auth.js';
 import { puedeAsignarRol } from '../lib/jerarquiaRoles.js';
 import { exigirTurnstile } from '../lib/turnstile.js';
+import { VERSION_CONTRATO, HUELLA_TEXTO_CONTRATO, escribirContrato } from '../lib/contratoTexto.js';
 
 // 🔒 Hash falso para comparar cuando el usuario NO existe — así el
 // login tarda lo mismo exista o no la cuenta, y no se puede adivinar
@@ -135,12 +136,12 @@ router.post('/registrar-campana', exigirTurnstile, async (req, res) => {
     const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'desconocida';
     const userAgent = req.headers['user-agent'] || 'desconocido';
     const hashFirma = crypto.createHash('sha256')
-      .update(`${datos.nombre_firma}|${campanaId}|v2|${new Date().toISOString()}|${ip}`)
+      .update(`${datos.nombre_firma}|${campanaId}|${VERSION_CONTRATO}|${HUELLA_TEXTO_CONTRATO}|${new Date().toISOString()}|${ip}`)
       .digest('hex');
     await query(
       `INSERT INTO firmas_electronicas (campana_id, tipo_documento, version_documento, nombre_firmante, ip, user_agent, hash_firma, folio)
-       VALUES ($1,'contrato_prestacion_servicios','v2',$2,$3,$4,$5,$6)`,
-      [campanaId, datos.nombre_firma, ip, userAgent, hashFirma, folio]
+       VALUES ($1,'contrato_prestacion_servicios',$7,$2,$3,$4,$5,$6)`,
+      [campanaId, datos.nombre_firma, ip, userAgent, hashFirma, folio, VERSION_CONTRATO]
     );
 
     // Marcar el código como usado, ligado a esta campaña
@@ -979,6 +980,15 @@ router.get('/mi-contrato-pdf', requiereAuth, async (req, res) => {
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', 'attachment; filename=contrato_vototech.pdf');
   doc.pipe(res);
+
+  // 🆕 Quien firmó la versión vigente recibe el contrato vigente completo.
+  // Quien firmó una versión anterior sigue recibiendo el texto que firmó
+  // (el código de abajo), porque ese es el contrato que aceptó.
+  if (firma?.version_documento === VERSION_CONTRATO) {
+    escribirContrato(doc, { campana: c, firma, etiquetaCargo: TIPO_ELECCION_LABEL[c.tipo_eleccion] || c.tipo_eleccion });
+    doc.end();
+    return;
+  }
 
   const titulo = (t) => { doc.moveDown(0.8); doc.fontSize(11).fillColor('#1e1b4b').font('Helvetica-Bold').text(t); doc.moveDown(0.2); doc.fontSize(9.5).fillColor('#334155').font('Helvetica'); };
   const parrafo = (t) => { doc.text(t, { align: 'justify' }); doc.moveDown(0.4); };
