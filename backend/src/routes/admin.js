@@ -290,8 +290,9 @@ router.delete('/campanas/:id', async (req, res) => {
   try {
     const resultado = await query('DELETE FROM campanas WHERE id=$1 RETURNING nombre_candidato', [req.params.id]);
     if (!resultado.rows[0]) return res.status(404).json({ ok: false, error: 'No encontrada' });
-    await query(`INSERT INTO admin_bitacora (nombre_campana, accion) VALUES ($1,'borrada')`, [resultado.rows[0].nombre_candidato]);
-    res.json({ ok: true, mensaje: `Campaña de ${resultado.rows[0].nombre_candidato} eliminada por completo` });
+    // El id queda en la bitácora: 30 días después se borran sus archivos y respaldos.
+    await query(`INSERT INTO admin_bitacora (nombre_campana, accion, detalle) VALUES ($1,'borrada',$2)`, [resultado.rows[0].nombre_candidato, `id:${req.params.id}`]);
+    res.json({ ok: true, mensaje: `Campaña de ${resultado.rows[0].nombre_candidato} eliminada. Sus archivos y respaldos se borran solos en 30 días.` });
   } catch (e) {
     console.error('Error borrando campaña:', e);
     res.status(500).json({ ok: false, error: 'No se pudo borrar la campaña. Puede tener datos relacionados que lo impiden.' });
