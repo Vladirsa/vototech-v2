@@ -14,7 +14,9 @@ import { setIo } from './io.js';
 import { query } from './db/pool.js';
 import { requiereAuth, requiereRol, verificarTokenSesion, estadoVivo } from './middleware/auth.js';
 import { limpiarCacheAlcance } from './lib/alcance.js';
+import { isIP } from 'node:net';
 import { limiteIA, RUTAS_IA } from './lib/limiteIA.js';
+import { asegurarEsquema } from './lib/asegurarEsquema.js';
 import { ROLES_COORDINACION } from './lib/pertenencia.js';
 import { requiereModulo, requiereModuloMarketing } from './middleware/permisos.js';
 import { correrSeed, cargarHistorico2021 } from '../seed.js';
@@ -95,6 +97,19 @@ if (process.env.SENTRY_DSN) {
 // fallidos de login de cualquier persona bloqueaban el acceso a todo
 // el mundo por 15 minutos. Con esto, cada persona cuenta por su propia IP.
 app.set('trust proxy', 1);
+// 🔒 IP REAL DE CADA PERSONA — entre el celular y este servidor hay más de
+// un intermediario (Cloudflare y el proxy de Render), así que "1 salto"
+// devolvía una IP interna 10.x compartida por todo el país. Cloudflare,
+// que está delante de todo lo que publica Render, escribe la IP verdadera
+// en cf-connecting-ip y reemplaza lo que el visitante intente mandar ahí.
+// Solo se confía en ese dato dentro de Render (RENDER lo pone Render).
+if (process.env.RENDER) {
+  app.use((req, res, next) => {
+    const ipReal = String(req.headers['cf-connecting-ip'] || '').trim();
+    if (isIP(ipReal)) Object.defineProperty(req, 'ip', { value: ipReal, configurable: true });
+    next();
+  });
+}
 
 app.use(helmet());
 
@@ -218,6 +233,20 @@ app.use('/api/priorizacion', requiereAuth, requiereModulo('priorizacion'), prior
 app.use('/api/estructura', (req, res, next) => {
   if (req.method !== 'GET') res.on('finish', limpiarCacheAlcance);
   next();
+});
+// 📱 Pantalla de inicio del promotor: su propio coordinador y la última
+// pieza para compartir. No tiene acceso a esos módulos completos, solo a
+// estos dos datos, y siempre dentro de su campaña.
+app.get('/api/estructura/mi-coordinador', requiereAuth, async (req, res) => {
+  const r = await query(
+    `SELECT j.nombre, j.telefono, j.rol FROM usuarios u
+     JOIN usuarios j ON j.id = u.parent_id AND j.campana_id = u.campana_id
+     WHERE u.id=$1 AND u.campana_id=$2`, [req.usuario.sub, req.usuario.campana_id]);
+  res.json({ ok: true, data: r.rows[0] || null });
+});
+app.get('/api/marketing/piezas/ultima', requiereAuth, async (req, res) => {
+  const r = await query('SELECT * FROM piezas_difusion WHERE campana_id=$1 ORDER BY creado_en DESC LIMIT 1', [req.usuario.campana_id]);
+  res.json({ ok: true, data: r.rows[0] || null });
 });
 app.use('/api/estructura', requiereAuth, requiereModulo('estructura'), estructuraRoutes);
 app.use('/api/reportes', requiereAuth, requiereModulo('reportes'), reportesRoutes);
@@ -540,6 +569,8 @@ app.get('/blog/:slug', async (req, res) => {
     </div><script src="/blog.js" defer></script></body></html>`);
 });
 
+// Los artículos del blog enlazan a /videos.html: los videos viven en la portada.
+app.get('/videos.html', (req, res) => res.redirect(301, '/#videos'));
 app.use(express.static(path.join(__dirname, '../public-marketing')));
 
 // 🆕 Sentry captura el error ANTES de que tu manejador normal responda
@@ -623,6 +654,7 @@ io.on('connection', (socket) => {
 
 httpServer.listen(PORT, async () => {
   console.log(`✅ VotoTech Backend + WebSockets corriendo en http://localhost:${PORT}`);
+  await asegurarEsquema();
 
   try {
     await query(`CREATE TABLE IF NOT EXISTS meta_seed (
