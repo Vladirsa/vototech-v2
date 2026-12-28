@@ -61,7 +61,7 @@ const esquemaRegistroCampana = z.object({
   partido: z.string().min(2, 'Debes seleccionar tu partido').max(50),
   // 🆕 Partidos que van en coalición o candidatura común con el principal.
   coalicion: z.array(z.string().regex(/^[a-z_]{2,20}$/, 'Partido inválido')).max(12).optional(),
-  tipo_eleccion: z.enum(['ayuntamiento', 'dip_local', 'dip_federal', 'gobernador', 'pres_comunidad', 'senador']),
+  tipo_eleccion: z.enum(['ayuntamiento', 'dip_local', 'dip_federal', 'gobernador', 'pres_comunidad', 'senador', 'judicial']),
   estado_id: z.number().int(),
   subdominio: z.string().regex(/^[a-z0-9-]{3,63}$/, 'Solo minúsculas, números y guiones'),
   territorio_tipo: z.enum(['municipio', 'seccion', 'distrito_local', 'distrito_federal', 'estatal']).optional(),
@@ -947,7 +947,7 @@ router.post('/cerrar-sesion', async (req, res) => {
 
 const TIPO_ELECCION_LABEL = {
   ayuntamiento: 'Presidente Municipal', pres_comunidad: 'Presidente de Comunidad',
-  dip_local: 'Diputado Local', dip_federal: 'Diputado Federal', gobernador: 'Gobernador', senador: 'Senador',
+  dip_local: 'Diputado Local', dip_federal: 'Diputado Federal', gobernador: 'Gobernador', senador: 'Senador', judicial: 'Cargo judicial',
 };
 
 /**
