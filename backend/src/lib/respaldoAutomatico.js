@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { query } from '../db/pool.js';
+import { limpiarCampanasBorradas } from './archivosPrivados.js';
 
 function clienteSupabase() {
   const url = process.env.SUPABASE_URL;
@@ -113,6 +114,7 @@ export async function respaldarTodasLasCampanas() {
     }
   }
   console.log('✅ Respaldo automático completado');
+  await limpiarCampanasBorradas().catch((e) => console.error('⚠️ Limpieza de campañas eliminadas:', e.message));
 }
 
 /** Lista los respaldos disponibles de una campaña — más reciente primero. */
@@ -147,6 +149,12 @@ export async function generarLinkDescarga(campanaId, nombreArchivo) {
  * cada tabla de esa campaña, e inserta los del respaldo elegido.
  */
 export async function ejecutarRestauracion(solicitudId) {
+  // 🔒 DETENIDA A PROPÓSITO: borra los usuarios y sus registros ligados, y el
+  // respaldo no guarda contraseñas ni todas las tablas, así que fallaría a la
+  // mitad con datos ya perdidos. Se reactiva cuando se rehaga y se ensaye.
+  if (process.env.PERMITIR_RESTAURACION !== 'true') {
+    throw new Error('La restauración automática está en revisión para no perder datos. Contacta a VotoTech: se hace de forma asistida.');
+  }
   const supabase = clienteSupabase();
   if (!supabase) throw new Error('Almacenamiento no configurado');
 

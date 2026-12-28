@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { createClient } from '@supabase/supabase-js';
 import { query } from '../db/pool.js';
 import { requiereAuth } from '../middleware/auth.js';
+import { borrarArchivo } from '../lib/archivosPrivados.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
 
 const router = Router();
@@ -97,6 +98,7 @@ router.delete('/:id', async (req, res) => {
   if (!doc.rows[0]) return res.status(404).json({ ok: false, error: 'No encontrado' });
 
   await query('DELETE FROM documentos WHERE id=$1', [req.params.id]);
+  await borrarArchivo(doc.rows[0].url, req.usuario.campana_id).catch(() => {}); // también el archivo, no solo el registro
 
   registrarAuditoria({
     campanaId: req.usuario.campana_id, usuarioId: req.usuario.sub, usuarioNombre: req.usuario.nombre,

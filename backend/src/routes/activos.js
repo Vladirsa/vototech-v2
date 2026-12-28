@@ -274,7 +274,7 @@ router.post('/evidencia-baja', upload.single('foto'), async (req, res) => {
   if (!supabase) return res.status(500).json({ ok: false, error: 'Almacenamiento no configurado en el servidor' });
   if (!req.file) return res.status(400).json({ ok: false, error: 'No se recibió ningún archivo' });
 
-  const ruta = `${req.usuario.campana_id}/activos-baja/${crypto.randomBytes(8).toString('hex')}-${req.file.originalname}`;
+  const ruta = `${req.usuario.campana_id}/activos-baja/${crypto.randomBytes(8).toString('hex')}-${req.file.originalname.normalize('NFD').replace(/[^a-zA-Z0-9._-]/g, '').slice(-60)}`;
   const { error } = await supabase.storage.from('documentos').upload(ruta, req.file.buffer, { contentType: req.file.mimetype });
   if (error) return res.status(500).json({ ok: false, error: 'No se pudo subir el archivo' });
 
@@ -297,7 +297,7 @@ router.post('/:id/foto', upload.single('foto'), async (req, res) => {
   const activo = await query('SELECT id FROM activos WHERE id=$1 AND campana_id=$2', [req.params.id, req.usuario.campana_id]);
   if (!activo.rows[0]) return res.status(404).json({ ok: false, error: 'Activo no encontrado' });
 
-  const ruta = `${req.usuario.campana_id}/activos-foto/${crypto.randomBytes(8).toString('hex')}-${req.file.originalname}`;
+  const ruta = `${req.usuario.campana_id}/activos-foto/${crypto.randomBytes(8).toString('hex')}-${req.file.originalname.normalize('NFD').replace(/[^a-zA-Z0-9._-]/g, '').slice(-60)}`;
   const { error } = await supabase.storage.from('documentos').upload(ruta, req.file.buffer, { contentType: req.file.mimetype });
   if (error) return res.status(500).json({ ok: false, error: 'No se pudo subir la foto' });
 
