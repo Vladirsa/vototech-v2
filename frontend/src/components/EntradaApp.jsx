@@ -14,7 +14,9 @@ import { useAuth } from '../lib/authStore';
  * (ej. lo desactivaron), se le muestra el login.
  */
 export function pantallaDeInicio(usuario) {
-  return usuario?.rol === 'promotor' ? '/mi-avance' : '/mapa';
+  if (usuario?.rol === 'promotor') return '/mi-avance';
+  if (usuario?.rol === 'representante_casilla') return '/dia-e-comando';
+  return '/mapa';
 }
 
 function usuarioGuardado() {
