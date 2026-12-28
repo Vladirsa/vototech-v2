@@ -256,8 +256,8 @@ const esquemaPromovido = z.object({
   encuesta: z.record(z.any()).optional(),
   situacion_grave: z.string().max(500).optional(),
   consentimiento: z.boolean(),
-  genero: z.enum(['hombre', 'mujer', 'otro']).optional(),
-  rango_edad: z.enum(['18-29', '30-44', '45-59', '60+']).optional(),
+  genero: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['hombre', 'mujer', 'otro']).optional()),
+  rango_edad: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['18-29', '30-44', '45-59', '60+']).optional()),
 });
 
 /**
@@ -708,8 +708,8 @@ const esquemaEditar = z.object({
   comprometido: z.boolean().optional(),
   // 🆕 Faltaban en la edición — sí existían al crear, pero no se
   // podían corregir después.
-  genero: z.enum(['hombre', 'mujer', 'otro']).optional(),
-  rango_edad: z.enum(['18-29', '30-44', '45-59', '60+']).optional(),
+  genero: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['hombre', 'mujer', 'otro']).optional()),
+  rango_edad: z.preprocess((v) => (v === '' ? undefined : v), z.enum(['18-29', '30-44', '45-59', '60+']).optional()),
   lat: z.number().nullable().optional(),
   lng: z.number().nullable().optional(),
 });
