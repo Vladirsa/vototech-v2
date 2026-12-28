@@ -17,6 +17,7 @@ import { limpiarCacheAlcance } from './lib/alcance.js';
 import { isIP } from 'node:net';
 import { limiteIA, RUTAS_IA } from './lib/limiteIA.js';
 import { asegurarEsquema } from './lib/asegurarEsquema.js';
+import { enlacesTemporales, hacerPrivadas } from './lib/archivosPrivados.js';
 import { ROLES_COORDINACION } from './lib/pertenencia.js';
 import { requiereModulo, requiereModuloMarketing } from './middleware/permisos.js';
 import { correrSeed, cargarHistorico2021 } from '../seed.js';
@@ -141,6 +142,7 @@ app.use(cors({
 }));
 
 app.use(express.json({ limit: '2mb' }));
+app.use('/api', enlacesTemporales); // 🔒 archivos con enlace que caduca
 
 const MENSAJE_LIMITE = { ok: false, error: 'Demasiadas peticiones, intenta de nuevo en unos minutos' };
 const MENSAJE_INTENTOS = { ok: false, error: 'Demasiados intentos. Por seguridad, espera 15 minutos antes de volver a intentar.' };
@@ -655,6 +657,7 @@ io.on('connection', (socket) => {
 httpServer.listen(PORT, async () => {
   console.log(`✅ VotoTech Backend + WebSockets corriendo en http://localhost:${PORT}`);
   await asegurarEsquema();
+  await hacerPrivadas();
 
   try {
     await query(`CREATE TABLE IF NOT EXISTS meta_seed (
