@@ -1,5 +1,5 @@
-import { precacheAndRoute } from 'workbox-precaching';
-import { registerRoute } from 'workbox-routing';
+import { precacheAndRoute, createHandlerBoundToURL } from 'workbox-precaching';
+import { registerRoute, NavigationRoute } from 'workbox-routing';
 import { NetworkFirst, StaleWhileRevalidate } from 'workbox-strategies';
 import { ExpirationPlugin } from 'workbox-expiration';
 
@@ -8,6 +8,7 @@ import { ExpirationPlugin } from 'workbox-expiration';
 // necesitamos agregar el manejo de 'push' más abajo, que generateSW
 // no permite personalizar.
 precacheAndRoute(self.__WB_MANIFEST);
+registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html')));
 
 // 🆕 CORREGIDO — LA CAUSA REAL de "subo un municipio nuevo / corrijo
 // datos de cartografía y en el celular sigue viéndose lo de antes,
