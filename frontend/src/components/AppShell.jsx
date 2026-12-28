@@ -60,6 +60,8 @@ const MODULOS_POR_ROL = {
   coord_municipal: TODOS.filter((c) => !['administracion', 'dia-e-comando'].includes(c)),
   coord_seccional: ['dashboard', 'mapa', 'movilizacion-operacion', 'estructura', 'dia-e-comando', 'inteligencia-electoral'],
   promotor: ['mi-avance', 'dia-e-comando', 'movilizacion-operacion'],
+  // Mismo permiso que en el servidor (permisos.js): solo el Día de la Elección.
+  representante_casilla: ['dia-e-comando'],
   // Encargado de Jurídico: su área, más lo que necesita para sustentar
   // quejas/recursos — Activos ahora vive dentro de Administración.
   encargado_juridico: ['dashboard', 'administracion', 'movilizacion-operacion'], // 🆕 'administracion' internamente solo le muestra la pestaña Jurídico a este rol
