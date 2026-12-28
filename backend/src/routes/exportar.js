@@ -6,6 +6,7 @@ import { query } from '../db/pool.js';
 import { nombreDelEstado } from '../lib/geoUtils.js';
 import { requiereAuth, requiereRol } from '../middleware/auth.js';
 import { registrarAuditoria } from '../lib/auditoria.js';
+import { firmarTexto } from '../lib/archivosPrivados.js';
 // 🔒 Además del rol, se revisa el módulo: un Coord. General cuyo puesto
 // es solo "Finanzas" ya no puede bajar el padrón de promovidos, etc.
 import { requiereModulo, modulosBaseDe, TODOS_LOS_MODULOS } from '../middleware/permisos.js';
@@ -213,6 +214,8 @@ router.get('/propaganda-ine', requiereRol(...ROLES_EXPORT), requiereModulo('fina
      ORDER BY a.fecha_ini ASC`,
     [req.usuario.campana_id]
   );
+  // La foto es privada: en el reporte va una liga que funciona 30 días.
+  for (const f of datos.rows) if (f.foto_url) f.foto_url = await firmarTexto(f.foto_url, req.usuario.campana_id, 30 * 24 * 3600);
 
   const libro = new ExcelJS.Workbook();
   const hoja = libro.addWorksheet('Propaganda — Reporte INE');
@@ -224,7 +227,7 @@ router.get('/propaganda-ine', requiereRol(...ROLES_EXPORT), requiereModulo('fina
     { header: 'IV. Precio', key: 'costo', width: 12 },
     { header: 'V. Fecha inicio', key: 'fecha_ini', width: 14 },
     { header: 'V. Fecha fin/vigencia', key: 'fecha_vence', width: 16 },
-    { header: 'VII. Fotografía (liga)', key: 'foto_url', width: 40 },
+    { header: 'VII. Fotografía (liga, vigente 30 días)', key: 'foto_url', width: 40 },
     { header: 'VIII. No. RNP del proveedor', key: 'numero_rnp_proveedor', width: 20 },
     { header: 'IX. Identificador único RNP', key: 'identificador_ine_rnp', width: 22 },
     { header: 'Sección electoral', key: 'seccion', width: 12 },
@@ -321,7 +324,7 @@ router.get('/comprobantes-pdf', requiereRol(...ROLES_EXPORT), requiereModulo('fi
 
     if (g.evidencia_url) {
       try {
-        const respuesta = await fetch(g.evidencia_url);
+        const respuesta = await fetch(await firmarTexto(g.evidencia_url, req.usuario.campana_id));
         if (respuesta.ok) {
           const buffer = Buffer.from(await respuesta.arrayBuffer());
           const alturaDisponible = 792 - doc.y - 60;
