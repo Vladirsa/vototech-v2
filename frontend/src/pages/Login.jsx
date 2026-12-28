@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import api from '../lib/api';
 import { useAuth } from '../lib/authStore';
@@ -32,11 +32,33 @@ export default function Login() {
   const iniciarSesion = useAuth((s) => s.iniciarSesion);
   const [subdominio, setSubdominio] = useState(detectarSubdominio() || localStorage.getItem('vototech_ultimo_subdominio') || '');
   const subdominioAutomatico = !!detectarSubdominio();
+  const demoIniciada = useRef(false);
+  const entrarDemo = async () => {
+    setCargando(true);
+    try {
+      const { data } = await api.post('/auth/login', { subdominio: 'demo', email: 'demo@vototech.mx', password: 'VotoTechDemo2027' });
+      if (data.ok && data.token) {
+        iniciarSesion(data.token, data.usuario, 'demo', data.refresh_token);
+        navigate(pantallaDeInicio(data.usuario), { replace: true });
+        return;
+      }
+      setError('No se pudo abrir la demo. Intenta de nuevo en un momento.');
+    } catch {
+      setError('No se pudo abrir la demo. Intenta de nuevo en un momento.');
+    }
+    setCargando(false);
+  };
 
   // 🆕 Si ya hay una sesión guardada en este aparato, no se pide volver
   // a entrar: se manda directo a su pantalla.
   useEffect(() => {
-    if (haySesionGuardada()) navigate('/app', { replace: true });
+    if (haySesionGuardada()) { navigate('/app', { replace: true }); return; }
+    // Botón "Entrar a la demo con 1 clic" de la página pública. Son los
+    // mismos datos de acceso que ya se muestran ahí; la demo es ficticia.
+    if (new URLSearchParams(window.location.search).get('demo') === '1' && !demoIniciada.current) {
+      demoIniciada.current = true;
+      entrarDemo();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
