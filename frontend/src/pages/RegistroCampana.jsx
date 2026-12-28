@@ -42,6 +42,8 @@ export default function RegistroCampana() {
     nombre_candidato: '', email: '', password: '', partido: 'morena', coalicion: [],
     tipo_eleccion: '', estado_id: 29, subdominio: '', codigo_acceso: '',
     territorio_tipo: '', territorio_id: '', acepta_terminos: false, nombre_firma: '',
+    // Jornada de 2027 (6 de junio). Sin esta fecha no funciona el bloqueo de veda.
+    fecha_eleccion: new Date() < new Date('2027-06-07') ? '2027-06-06' : '',
   });
   const [municipios, setMunicipios] = useState([]);
   // 🆕 Antes el estado siempre era Tlaxcala (29), fijo — sin forma de
@@ -281,9 +283,16 @@ export default function RegistroCampana() {
               )}
               <p className="text-[10px] text-slate-500">Esto define qué secciones y datos verás en tu mapa — se puede ajustar después si hace falta.</p>
 
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Fecha de tu elección</label>
+                <input type="date" value={form.fecha_eleccion} onChange={(e) => actualizar('fecha_eleccion', e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-white text-sm" />
+                <p className="text-[10px] text-slate-500 mt-1">Con ella el sistema bloquea los envíos en veda. Cámbiala solo si tu elección es otro día.</p>
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <button onClick={() => setPaso(2)} className="flex-1 py-3 rounded-xl bg-slate-800 text-slate-300 font-bold text-sm">← Atrás</button>
-                <button onClick={() => setPaso(4)} disabled={form.territorio_tipo !== 'estatal' && !form.territorio_id}
+                <button onClick={() => setPaso(4)} disabled={(form.territorio_tipo !== 'estatal' && !form.territorio_id) || !form.fecha_eleccion}
                   className="flex-[2] py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm disabled:opacity-40">Siguiente →</button>
               </div>
             </div>
